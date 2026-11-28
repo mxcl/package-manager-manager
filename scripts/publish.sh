@@ -1,9 +1,16 @@
-#!/usr/local/bin/av inject +APPLE_PASSWORD +APPLE_USERNAME -- /bin/bash
-# --- automic-vault
-# capabilities:
+#!/bin/bash
+# --- irnbru
+# policies:
 #   gh: write
+#   git-ssh: write
+# secrets:
+#   - APPLE_PASSWORD
 # ---
+if [[ -z ${BRU_RUN:-} ]] && command -v bru >/dev/null 2>&1; then
+  exec bru run "$0" "$@"
+fi
 set -euo pipefail
+export -n APPLE_PASSWORD
 
 root="$(cd "$(dirname "${AV_SCRIPT_PATH:-$0}")/.." && pwd)"
 
@@ -213,7 +220,11 @@ if ! git -C "$root" remote get-url origin >/dev/null 2>&1 && [[ -z "${GH_REPO:-}
   die "Set a git origin remote or GH_REPO before publishing"
 fi
 
-: "${APPLE_USERNAME:?required for notarization}" "${APPLE_PASSWORD:?required for notarization}"
+APPLE_USERNAME=${APPLE_USERNAME:-mxcl@me.com}
+if [[ -z ${APPLE_PASSWORD:-} && -n ${BRU_RUN:-} ]]; then
+  APPLE_PASSWORD=$(bru secret APPLE_PASSWORD)
+fi
+: "${APPLE_PASSWORD:?set APPLE_PASSWORD or run with IrnBru}"
 if [[ -z "${APPLE_TEAM_ID:-}" && "$sign_identity" =~ \(([A-Z0-9]+)\)$ ]]; then
   export APPLE_TEAM_ID="${BASH_REMATCH[1]}"
 fi
