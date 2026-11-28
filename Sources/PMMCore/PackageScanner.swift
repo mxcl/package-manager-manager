@@ -1650,13 +1650,12 @@ public struct PackageScanner: @unchecked Sendable {
         let packages: [ManagedPackage] = rows.compactMap { row in
             guard let path = row["path"] as? String,
                   path == pythonDir || path.hasPrefix("\(pythonDir)/"),
-                  let identity = uvPythonIdentity(row),
+                  let identifier = uvPythonIdentifier(row),
                   let version = row["version"] as? String else { return nil }
             let latestVersion = uvPythonKey(row).flatMap { latest[$0] }.flatMap { $0 == version ? nil : $0 }
             return ManagedPackage(
                 manager: .uv,
-                identifier: identity.identifier,
-                displayName: identity.displayName,
+                identifier: identifier,
                 installedVersion: version,
                 latestVersion: latestVersion,
                 summary: "uv-managed Python",
@@ -1829,12 +1828,12 @@ public struct PackageScanner: @unchecked Sendable {
         return [implementation, "\(major).\(minor)", os, arch, libc, variant].joined(separator: ":")
     }
 
-    private func uvPythonIdentity(_ row: [String: Any]) -> (identifier: String, displayName: String)? {
+    private func uvPythonIdentifier(_ row: [String: Any]) -> String? {
         guard let implementation = row["implementation"] as? String,
               let parts = row["version_parts"] as? [String: Any],
               let major = parts["major"] as? Int,
               let minor = parts["minor"] as? Int else { return nil }
-        return ("uv:\(implementation):\(major).\(minor)", "uv Managed Python \(major).\(minor)")
+        return "uv:\(implementation):\(major).\(minor)"
     }
 
     private func successfulLine(_ executable: String, _ arguments: [String]) -> String? {

@@ -288,7 +288,8 @@ public struct ManagedPackage: Codable, Equatable, Identifiable, Sendable {
         self.manager = manager
         self.identifier = identifier
         self.catalogIdentifier = catalogIdentifier
-        self.displayName = Self.normalizedDisplayName(displayName ?? identifier, manager: manager, identifier: identifier)
+        self.displayName = Self.normalizedDisplayName(displayName ?? identifier, manager: manager, identifier: identifier,
+                                                      installedVersion: installedVersion, summary: summary)
         self.installedVersion = installedVersion
         self.installedVersions = Self.normalizedVersions(installedVersions, including: installedVersion)
         self.latestVersion = latestVersion
@@ -486,7 +487,12 @@ public struct ManagedPackage: Codable, Equatable, Identifiable, Sendable {
             .filter { !$0.isEmpty && seen.insert($0).inserted }
     }
 
-    private static func normalizedDisplayName(_ displayName: String, manager: PackageManagerKind, identifier: String) -> String {
+    private static func normalizedDisplayName(_ displayName: String, manager: PackageManagerKind, identifier: String,
+                                              installedVersion: String?, summary: String?) -> String {
+        if manager == .uv, identifier.hasPrefix("uv:"), !identifier.hasPrefix("uv:tool:"),
+           summary == "uv-managed Python", let installedVersion {
+            return "Python \(installedVersion)"
+        }
         guard manager == .rustup, identifier.hasPrefix("rustup:toolchain:") else { return displayName }
         let toolchain = identifier.dropFirst("rustup:toolchain:".count)
         let suffix = "-aarch64-apple-darwin"

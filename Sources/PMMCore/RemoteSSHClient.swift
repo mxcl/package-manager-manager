@@ -414,7 +414,6 @@ public struct RemoteSSHClient: Sendable {
             return ManagedPackage(
                 manager: .uv,
                 identifier: "uv:\(implementation):\(major).\(minor)",
-                displayName: "uv Managed Python \(major).\(minor)",
                 installedVersion: version,
                 latestVersion: nil,
                 summary: "uv-managed Python",
