@@ -336,10 +336,7 @@ struct MainWindowPackageListView: View {
                                 selected: model.selectedPackageIDs.contains(package.id),
                                 showsInstalledStatus: model.activeSidebarSection == .search,
                                 showsManager: model.activeSidebarSection == .search || model.isRemoteSelection || model.activeSidebarSection == .outdated || (model.activeSidebarSection?.packageManagers.count ?? 0) > 1,
-                                versionText: mainWindowVersionText(
-                                    package,
-                                    section: model.selectedRemoteSection == .outdated ? .outdated : model.activeSidebarSection
-                                )
+                                section: model.selectedRemoteSection == .outdated ? .outdated : model.activeSidebarSection
                             ) {
                                 let modifiers = NSEvent.modifierFlags
                                 model.select(
@@ -792,6 +789,10 @@ func mainWindowBrowserDisplayURL(_ url: URL) -> String {
     return string
 }
 
+func mainWindowUpdateTarget(_ package: ManagedPackage) -> String {
+    "→ \(packageVersionDisplayText(package.latestVersion ?? "?"))"
+}
+
 func mainWindowVersionText(_ package: ManagedPackage, section: MainWindowSection? = nil) -> String {
     if section == .newUpdated, let pulseKind = package.pulseKind {
         return pulseKind.capitalized
@@ -801,7 +802,7 @@ func mainWindowVersionText(_ package: ManagedPackage, section: MainWindowSection
     }
     if package.isOutdated {
         if section == nil || section == .outdated {
-            return "\(packageVersionDisplayText(package.installedVersion ?? "?")) → \(packageVersionDisplayText(package.latestVersion ?? "?"))"
+            return "\(packageVersionDisplayText(package.installedVersion ?? "?")) \(mainWindowUpdateTarget(package))"
         }
         return packageVersionDisplayText(package.installedVersion ?? package.latestVersion ?? "available")
     }
@@ -1114,33 +1115,20 @@ private struct PackageRow: View {
     let selected: Bool
     let showsInstalledStatus: Bool
     let showsManager: Bool
-    let versionText: String
+    let section: MainWindowSection?
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text(package.displayName)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(SystemColor.primaryText)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .layoutPriority(1)
-                    PackageEcosystemMark(package: package)
-                    if package.manager == .mise { MiseMark() }
-                    if showsInstalledStatus && package.installedVersion != nil {
-                        PackageBadgePill(text: "Installed", color: .green)
+                let version = mainWindowVersionText(package, section: section)
+                if section == .outdated && package.isOutdated {
+                    ViewThatFits(in: .horizontal) {
+                        heading(version: version)
+                        heading(version: mainWindowUpdateTarget(package))
                     }
-                    if package.isOutdated && !showsManager { PackageBadgePill(text: "Outdated", color: SystemColor.orange) }
-                    if !versionText.isEmpty {
-                        Spacer(minLength: 8)
-                        Text(versionText)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(SystemColor.secondaryText)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                    }
+                } else {
+                    heading(version: version)
                 }
                 if let subtitle = mainWindowPackageSubtitle(package, showsManager: showsManager) {
                     Text(subtitle)
@@ -1171,6 +1159,31 @@ private struct PackageRow: View {
         .buttonStyle(.plain)
     }
 
+    private func heading(version: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 3) {
+            Text(package.displayName)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(SystemColor.primaryText)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .layoutPriority(1)
+            PackageEcosystemMark(package: package)
+            if package.manager == .mise { MiseMark() }
+            if showsInstalledStatus && package.installedVersion != nil {
+                PackageBadgePill(text: "Installed", color: .green)
+            }
+            if package.isOutdated && !showsManager { PackageBadgePill(text: "Outdated", color: SystemColor.orange) }
+            if !version.isEmpty {
+                Spacer(minLength: 8)
+                Text(version)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(SystemColor.secondaryText)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .layoutPriority(section == .outdated ? 2 : 0)
+            }
+        }
+    }
 }
 
 func mainWindowPackageSubtitle(_ package: ManagedPackage, showsManager: Bool) -> String? {

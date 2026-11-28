@@ -126,3 +126,24 @@ private func browserFixture(_ packages: [ManagedPackage]) -> MainWindowModel {
     #expect(cell != nil)
     #expect(controller.table.view(atColumn: 0, row: 0, makeIfNecessary: false) === cell)
 }
+
+@MainActor
+@Test func outdatedRowHidesInstalledVersionBeforeTruncatingName() throws {
+    let package = ManagedPackage(manager: .homebrew, name: "uv Managed Python 3.11",
+                                 installedVersion: "3.11.10", latestVersion: "3.11.18")
+    let model = browserFixture([package])
+    model.selectSection(.outdated)
+    let controller = PackageListController(model: model)
+    _ = controller.view
+    let cell = try #require(controller.tableView(controller.table, viewFor: controller.table.tableColumns.first, row: 0) as? NSTableCellView)
+    let name = try #require(cell.textField)
+    let heading = try #require(name.superview as? NSStackView)
+    let version = try #require(heading.arrangedSubviews.last as? NSTextField)
+
+    for (width, expectedVersion) in [(400, "3.11.10 → 3.11.18"), (252, "→ 3.11.18"), (400, "3.11.10 → 3.11.18")] {
+        cell.setFrameSize(NSSize(width: width, height: 70))
+        cell.layoutSubtreeIfNeeded()
+        #expect(version.stringValue == expectedVersion)
+        #expect(name.frame.width >= name.intrinsicContentSize.width)
+    }
+}

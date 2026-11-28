@@ -244,6 +244,8 @@ private final class NativePackageCell: NSTableCellView {
     private let secondaryMark = NSImageView()
     private let sourceBadge = NSTextField(labelWithString: "")
     private let badge = NSTextField(labelWithString: "")
+    private let headingSpacing: CGFloat = 4
+    private var adaptiveVersion: (full: String, compact: String, requiredWidth: CGFloat)?
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         name.font = .systemFont(ofSize: 13, weight: .semibold)
@@ -274,7 +276,7 @@ private final class NativePackageCell: NSTableCellView {
         spacer.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let heading = NSStackView(views: [name, mark, secondaryMark, sourceBadge, badge, spacer, version])
         heading.distribution = .fill
-        heading.spacing = 4
+        heading.spacing = headingSpacing
         let stack = NSStackView(views: [heading, subtitle])
         stack.orientation = .vertical
         stack.alignment = .leading
@@ -293,6 +295,10 @@ private final class NativePackageCell: NSTableCellView {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     override func layout() {
         let width = max(0, bounds.width - 20)
+        if let adaptiveVersion {
+            let text = width >= adaptiveVersion.requiredWidth ? adaptiveVersion.full : adaptiveVersion.compact
+            if version.stringValue != text { version.stringValue = text }
+        }
         if subtitle.preferredMaxLayoutWidth != width { subtitle.preferredMaxLayoutWidth = width }
         super.layout()
     }
@@ -336,6 +342,19 @@ private final class NativePackageCell: NSTableCellView {
             : package.isOutdated && !context.showsManager ? "Outdated" : ""
         badge.textColor = badge.stringValue == "Installed" ? .systemGreen : .systemOrange
         badge.isHidden = badge.stringValue.isEmpty
+        adaptiveVersion = nil
+        if context.section == .outdated && package.isOutdated {
+            // The spacer takes no minimum width, but still has stack spacing on both sides.
+            var requiredWidth = name.intrinsicContentSize.width + version.intrinsicContentSize.width + 2 * headingSpacing
+            for icon in [mark, secondaryMark] where !icon.isHidden {
+                requiredWidth += 15 + headingSpacing
+            }
+            for label in [sourceBadge, badge] where !label.isHidden {
+                requiredWidth += label.intrinsicContentSize.width + headingSpacing
+            }
+            adaptiveVersion = (version.stringValue, mainWindowUpdateTarget(package), requiredWidth)
+        }
+        needsLayout = true
         setAccessibilityLabel([package.displayName, package.sourceTitle, version.stringValue, badge.stringValue, subtitle.stringValue].filter { !$0.isEmpty }.joined(separator: ", "))
         toolTip = subtitle.stringValue
     }
