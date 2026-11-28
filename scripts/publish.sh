@@ -3,6 +3,7 @@
 # policies:
 #   gh: write
 #   git-ssh: write
+#   gpg-signing: local-write
 # secrets:
 #   - APPLE_PASSWORD
 # ---
