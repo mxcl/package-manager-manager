@@ -147,3 +147,34 @@ private func browserFixture(_ packages: [ManagedPackage]) -> MainWindowModel {
         #expect(name.frame.width >= name.intrinsicContentSize.width)
     }
 }
+
+@MainActor
+@Test func outdatedWindowUsesNativeToolbarAndScrollsUnderItsTitle() throws {
+    let model = browserFixture((0..<24).map {
+        ManagedPackage(manager: .homebrew, name: "package-\($0)", installedVersion: "1", latestVersion: "2")
+    })
+    model.selectSection(.outdated)
+    let controller = MainWindowController(model: model, usesNativeBrowser: true)
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 700),
+                          styleMask: [.titled, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+    window.contentViewController = controller
+    window.setContentSize(NSSize(width: 1200, height: 700))
+    window.orderFront(nil)
+    defer { window.orderOut(nil) }
+    window.layoutIfNeeded()
+    window.displayIfNeeded()
+    #expect(window.title == "Outdated")
+    #expect(window.toolbarStyle == .unified)
+    let item = try #require(window.toolbar?.items.first { $0.itemIdentifier.rawValue == "update-packages" })
+    #expect(item.title == "Update All")
+    #expect(item.view == nil)
+
+    func findTable(_ view: NSView) -> NSTableView? {
+        if let table = view as? NSTableView, table.accessibilityIdentifier() == "package-list" { return table }
+        return view.subviews.lazy.compactMap(findTable).first
+    }
+    let table = try #require(findTable(controller.view))
+    let scroll = try #require(table.enclosingScrollView)
+    #expect(scroll.convert(scroll.bounds, to: nil).maxY > window.contentLayoutRect.maxY)
+    #expect(table.convert(table.rect(ofRow: 0), to: nil).maxY <= window.contentLayoutRect.maxY + 1)
+}

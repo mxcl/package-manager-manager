@@ -19,7 +19,7 @@ final class MainWindowController: NSViewController, NSToolbarDelegate {
     private let appUpdateItem = NSToolbarItem(itemIdentifier: .init("update-app"))
     private var nativeToolbar: NSToolbar?
     private let checkSpinner = NSProgressIndicator()
-    private let updateButton = NSButton(title: "Update All", target: nil, action: nil)
+    private let checkingItem = NSToolbarItem(itemIdentifier: .init("checking-apps"))
 
     init(model: MainWindowModel? = nil,
          usesNativeBrowser: Bool = ProcessInfo.processInfo.environment["PMM_SWIFTUI_BROWSER"] != "1",
@@ -67,7 +67,7 @@ final class MainWindowController: NSViewController, NSToolbarDelegate {
             toolbar.allowsUserCustomization = false
             nativeToolbar = toolbar
             view.window?.toolbar = toolbar
-            view.window?.toolbarStyle = .unifiedCompact
+            view.window?.toolbarStyle = .unified
             refreshToolbar()
         }
         if ProcessInfo.processInfo.environment["PMM_TERMINAL_DEMO"] != "1" { model.refreshSetupOffers() }
@@ -109,9 +109,16 @@ final class MainWindowController: NSViewController, NSToolbarDelegate {
     }
     private func refreshToolbar() {
         guard usesNativeBrowser, let toolbar = nativeToolbar else { return }
+        if let window = view.window {
+            window.title = model.showsDashboard ? "Package Manager Manager" : model.displayedSectionTitle
+            window.titleVisibility = model.showsDashboard ? .hidden : .visible
+        }
         var desired: [NSToolbarItem.Identifier] = [.flexibleSpace]
         if !model.showsDashboard {
-            if model.showsUpdateAllOutdatedPackages { desired.append(updateItem.itemIdentifier) }
+            if model.showsUpdateAllOutdatedPackages {
+                if model.isCheckingAppsBeforeUpdate { desired.append(checkingItem.itemIdentifier) }
+                desired.append(updateItem.itemIdentifier)
+            }
             if browserLink != nil { desired.append(browserItem.itemIdentifier) }
         }
         if showsAppUpdateButton { desired.append(appUpdateItem.itemIdentifier) }
@@ -120,27 +127,28 @@ final class MainWindowController: NSViewController, NSToolbarDelegate {
             for (index, id) in desired.enumerated() { toolbar.insertItem(withItemIdentifier: id, at: index) }
         }
         updateItem.label = model.updateOutdatedPackagesButtonTitle
-        updateButton.title = model.updateOutdatedPackagesButtonTitle
-        updateButton.isEnabled = model.canUpdateAllOutdatedPackages
-        checkSpinner.isHidden = !model.isCheckingAppsBeforeUpdate
+        updateItem.title = model.updateOutdatedPackagesButtonTitle
+        updateItem.isEnabled = model.canUpdateAllOutdatedPackages
         if model.isCheckingAppsBeforeUpdate { checkSpinner.startAnimation(nil) } else { checkSpinner.stopAnimation(nil) }
     }
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.flexibleSpace, updateItem.itemIdentifier, browserItem.itemIdentifier, appUpdateItem.itemIdentifier]
+        [.flexibleSpace, checkingItem.itemIdentifier, updateItem.itemIdentifier, browserItem.itemIdentifier, appUpdateItem.itemIdentifier]
     }
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { [.flexibleSpace] }
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
         switch id {
-        case updateItem.itemIdentifier:
-            updateButton.target = self
-            updateButton.action = #selector(updatePackages)
-            updateButton.bezelStyle = .rounded
-            updateButton.image = NSImage(systemSymbolName: "arrow.down.circle", accessibilityDescription: nil)
-            updateButton.imagePosition = .imageLeading
+        case checkingItem.itemIdentifier:
             checkSpinner.style = .spinning
             checkSpinner.controlSize = .small
-            updateItem.view = NSStackView(views: [checkSpinner, updateButton])
-            updateItem.label = "Update Packages"
+            checkingItem.view = checkSpinner
+            checkingItem.label = "Checking apps"
+            checkingItem.isBordered = false
+            return checkingItem
+        case updateItem.itemIdentifier:
+            updateItem.target = self
+            updateItem.action = #selector(updatePackages)
+            updateItem.image = NSImage(systemSymbolName: "arrow.down.circle", accessibilityDescription: nil)
+            updateItem.isBordered = true
             updateItem.autovalidates = false
             return updateItem
         case browserItem.itemIdentifier:

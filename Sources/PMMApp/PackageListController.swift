@@ -15,7 +15,8 @@ final class PackageListController: NSViewController, NSTableViewDataSource, NSTa
     private let model: MainWindowModel
     let table = NSTableView()
     private let scroll = NSScrollView()
-    private let titleLabel = NSTextField(labelWithString: "")
+    private let header = NSStackView()
+    private var safeStackTop: NSLayoutConstraint!
     private let spinner = NSProgressIndicator()
     private let options = NSPopUpButton(frame: .zero, pullsDown: true)
     private let message = NSTextField(wrappingLabelWithString: "")
@@ -37,15 +38,13 @@ final class PackageListController: NSViewController, NSTableViewDataSource, NSTa
 
     override func loadView() {
         view = NSView()
-        titleLabel.font = .systemFont(ofSize: 13, weight: .bold)
-        titleLabel.lineBreakMode = .byTruncatingTail
-        titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         spinner.style = .spinning
         spinner.controlSize = .small
         spinner.isDisplayedWhenStopped = false
         options.setAccessibilityLabel("Filter and sort packages")
         options.setContentHuggingPriority(.required, for: .horizontal)
-        let header = NSStackView(views: [titleLabel, spinner, options])
+        header.addArrangedSubview(spinner)
+        header.addArrangedSubview(options)
         header.spacing = 8
         header.edgeInsets = NSEdgeInsets(top: 0, left: 12, bottom: 0, right: 12)
         header.heightAnchor.constraint(equalToConstant: 42).isActive = true
@@ -69,7 +68,17 @@ final class PackageListController: NSViewController, NSTableViewDataSource, NSTa
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 0
-        pin(stack, to: view)
+        view.addSubview(stack)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        let stackTop = stack.topAnchor.constraint(equalTo: view.topAnchor)
+        stackTop.priority = .defaultHigh
+        safeStackTop = stack.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor)
+        NSLayoutConstraint.activate([
+            stackTop,
+            stack.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            stack.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
         for child in [header, setup!, scroll] { child.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
         scroll.setContentHuggingPriority(.defaultLow, for: .vertical)
 
@@ -115,7 +124,6 @@ final class PackageListController: NSViewController, NSTableViewDataSource, NSTa
         let next = model.displayedPackages
         let nextSection = model.sidebarSelection
         let context = PackageRowContext(model: model)
-        titleLabel.stringValue = model.displayedSectionTitle
         let loading = model.displayedPackagesAreLoading
         if loading { spinner.startAnimation(nil) } else { spinner.stopAnimation(nil) }
         options.isHidden = model.activeSidebarSection?.categoryIdentifier == nil
@@ -123,7 +131,10 @@ final class PackageListController: NSViewController, NSTableViewDataSource, NSTa
         let hasSetup = model.activeSidebarSection.map {
             model.setupOffer(for: $0) != nil || model.isDetectingSetupOffer(for: $0)
         } ?? false
+        header.isHidden = !loading && options.isHidden
         setup.isHidden = !hasSetup
+        // Let rows scroll under the toolbar. Keep setup and filter controls below it.
+        safeStackTop.isActive = !header.isHidden || hasSetup
         emptyState.isHidden = !next.isEmpty || hasSetup
         message.stringValue = loading ? "Loading packages…" : (model.displayedPackagesError ?? "No packages")
         retry.isHidden = model.displayedPackagesError == nil || model.selectedRemoteHostID == nil
@@ -143,7 +154,7 @@ final class PackageListController: NSViewController, NSTableViewDataSource, NSTa
             rowContext = context
             if changedSection {
                 table.reloadData()
-                scroll.contentView.scroll(to: .zero)
+                scroll.contentView.scroll(to: NSPoint(x: 0, y: -scroll.contentInsets.top))
             } else if oldIDs == newIDs {
                 let changed = IndexSet(next.indices.filter { changedContext || old[$0] != next[$0] })
                 table.reloadData(forRowIndexes: changed, columnIndexes: IndexSet(integer: 0))

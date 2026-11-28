@@ -94,9 +94,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         window.contentViewController = controller
         window.title = "Package Manager Manager"
-        window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
-        window.titlebarSeparatorStyle = .none
         window.toolbarStyle = .automatic
         window.isMovableByWindowBackground = true
         window.minSize = NSSize(width: 1104, height: 680)
