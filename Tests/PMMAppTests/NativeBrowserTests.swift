@@ -194,3 +194,33 @@ private func browserFixture(_ packages: [ManagedPackage]) -> MainWindowModel {
     #expect(scroll.convert(scroll.bounds, to: nil).maxY > window.contentLayoutRect.maxY)
     #expect(table.convert(table.rect(ofRow: 0), to: nil).maxY <= window.contentLayoutRect.maxY + 1)
 }
+
+@MainActor
+@Test func sidebarCountFollowsRowEmphasis() throws {
+    let model = browserFixture([ManagedPackage(manager: .homebrew, name: "git", installedVersion: "1", latestVersion: "2")])
+    model.selectSection(.installed)
+    let sidebar = SidebarController(model: model)
+    let window = NSWindow(contentViewController: sidebar)
+    window.setContentSize(NSSize(width: 250, height: 500))
+    window.makeKeyAndOrderFront(nil)
+    defer { window.orderOut(nil) }
+    window.makeFirstResponder(sidebar.outline)
+    window.displayIfNeeded()
+    let outline = sidebar.outline
+    let row = try #require(outline.rowView(atRow: outline.selectedRow, makeIfNecessary: true))
+    let cell = try #require(row.view(atColumn: 0) as? NSTableCellView)
+    func countField(in view: NSView) -> NSTextField? {
+        if let field = view as? NSTextField, field.stringValue == "1" { return field }
+        return view.subviews.lazy.compactMap(countField).first
+    }
+    let count = try #require(countField(in: cell))
+    row.isSelected = true
+    row.isEmphasized = true
+    window.display()
+    #expect(row.interiorBackgroundStyle == .emphasized)
+    #expect(count.cell?.backgroundStyle == .emphasized)
+    #expect(count.textColor == .labelColor)
+    outline.deselectAll(nil)
+    window.display()
+    #expect(count.textColor == .secondaryLabelColor)
+}

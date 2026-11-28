@@ -169,13 +169,6 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         cell.configure(entry)
         return cell
     }
-    func outlineView(_ outlineView: NSOutlineView, rowViewForItem item: Any) -> NSTableRowView? {
-        let row = NeutralSelectionRowView()
-        row.horizontalInset = 0
-        row.cornerRadius = 8
-        return row
-    }
-
     func outlineViewSelectionDidChange(_ notification: Notification) {
         guard !applyingSelection, outline.selectedRow >= 0, let node = outline.item(atRow: outline.selectedRow) as? Node,
               let selection = node.entry.selection, selection != model.sidebarSelection else { return }
@@ -195,6 +188,14 @@ private final class NativeSidebarCell: NSTableCellView {
     private let spinner = NSProgressIndicator()
     private let globe = NSImageView()
     private let indent = NSView()
+
+    override var backgroundStyle: NSView.BackgroundStyle {
+        didSet {
+            count.cell?.backgroundStyle = backgroundStyle
+            count.textColor = backgroundStyle == .emphasized ? .labelColor : .secondaryLabelColor
+        }
+    }
+
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         title.lineBreakMode = .byTruncatingTail
