@@ -1291,8 +1291,12 @@ final class MainWindowModel: NSObject, ObservableObject {
     func updateAllOutdatedPackages() {
         guard canUpdateAllOutdatedPackages else { return }
         if let host = selectedRemoteHost {
-            if selectedRemoteState?.inventory?.packages.contains(where: { PackageActions.usesNativeManagement($0) }) == true {
-                runRemoteAction(.updateSelected(updatableOutdatedPackages), package: nil, host: host)
+            let packages = updatableOutdatedPackages
+            // Linux's bulk command only upgrades system packages.
+            let needsPackageCommands = selectedRemoteState?.systemPackageManager?.isLinuxSystem == true
+                && packages.contains { !$0.manager.isLinuxSystem }
+            if needsPackageCommands || selectedRemoteState?.inventory?.packages.contains(where: { PackageActions.usesNativeManagement($0) }) == true {
+                runRemoteAction(.updateSelected(packages), package: nil, host: host)
                 return
             }
             runRemoteAction(.updateAll, package: nil, host: host)
@@ -1354,8 +1358,8 @@ final class MainWindowModel: NSObject, ObservableObject {
             updatingPackageName = "All outdated packages on \(host.displayName)"
             packageActionCommand = "ssh \(host.destination) — pmmctl update-all"
         case .updateSelected(let packages):
-            updatingPackageName = "\(packages.count) selected packages on \(host.displayName)"
-            packageActionCommand = "ssh \(host.destination) — update selected"
+            updatingPackageName = "\(packages.count) packages on \(host.displayName)"
+            packageActionCommand = "ssh \(host.destination) — update packages"
         }
 
         let remoteClient = remoteClient
@@ -1602,10 +1606,7 @@ final class MainWindowModel: NSObject, ObservableObject {
 
     private var updatableOutdatedPackages: [ManagedPackage] {
         if isRemoteSelection {
-            let packages = displayedPackages.filter(canUpdate)
-            guard let manager = selectedRemoteState?.systemPackageManager,
-                  manager.isLinuxSystem else { return packages }
-            return packages.filter { $0.manager == manager }
+            return displayedPackages.filter(canUpdate)
         }
         return (packageIndex.packagesBySection[.outdated] ?? []).filter(canUpdate)
     }

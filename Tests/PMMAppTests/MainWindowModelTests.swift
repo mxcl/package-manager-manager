@@ -1906,6 +1906,29 @@ private func package(
 }
 
 @MainActor
+@Test(arguments: [false, true])
+func linuxUpdateAllIncludesOutdatedNPMPackages(systemOutdated: Bool) async throws {
+    let npm = package(.npm, "npm", installedVersion: "10", latestVersion: "11")
+    let bash = package(.dnf, "bash", installedVersion: "1", latestVersion: systemOutdated ? "2" : "1")
+    let runner = MainWindowRemoteRunner(response: RemoteControlResponse(
+        inventory: PackageInventory(packages: [bash, npm]), systemPackageManager: .dnf, canManageSystemPackages: true
+    ))
+    let model = MainWindowModel(userDefaults: UserDefaults(suiteName: UUID().uuidString)!,
+                                remoteClient: RemoteSSHClient(runner: runner), usesPackageHostNotifications: false)
+    let host = try model.saveRemoteHost(name: "Atlas", destination: "atlas")
+    await waitForRemoteModel { model.remoteHostStates[host.id]?.inventory != nil }
+    model.selectRemoteHost(host.id, section: .outdated)
+
+    #expect(model.canUpdateAllOutdatedPackages)
+    model.updateAllOutdatedPackages()
+    await waitForRemoteModel { !model.isRunningAction(on: host.id) }
+    let commands = runner.arguments.dropFirst().compactMap(\.last)
+    #expect(commands.count == (systemOutdated ? 2 : 1))
+    #expect(commands.contains { $0.contains("'--id' '\(npm.id)'") })
+    #expect(commands.contains { $0.contains("'--id' '\(bash.id)'") } == systemOutdated)
+}
+
+@MainActor
 @Test func remoteDNFPackagesAreReadOnlyWithoutPasswordlessSudo() async throws {
     let package = package(.dnf, "bash", installedVersion: "1", latestVersion: "2")
     let runner = MainWindowRemoteRunner(response: RemoteControlResponse(
@@ -2311,6 +2334,7 @@ private final class MainWindowRemoteRunner: CommandRunning, @unchecked Sendable 
     }
 
     var invocationCount: Int { lock.withLock { invocations.count } }
+    var arguments: [[String]] { lock.withLock { invocations } }
     var lastArguments: [String]? { lock.withLock { invocations.last } }
 
     func run(_ executable: String, _ arguments: [String]) throws -> CommandResult {
