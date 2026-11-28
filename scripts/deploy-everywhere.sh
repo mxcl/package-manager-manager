@@ -29,10 +29,10 @@ fi
 PREFLIGHT
 
 # No notarization or publication: Apple account credentials are unnecessary.
-CONFIGURATION=release /bin/bash "$root/scripts/build.sh" --install --run
+"$root/scripts/build.sh"
+open "$app"
 /usr/bin/codesign --verify --deep --strict "$app"
 
-# build.sh moves dist's app into /Applications when --install is used.
 rsync -a --delete -e 'ssh -o BatchMode=yes -o ConnectTimeout=10' "$app/" "$remote_host:$remote_stage/"
 ssh "${ssh_options[@]}" "$remote_host" bash -s -- "$remote_stage" "$remote_backup" <<'INSTALL'
 set -euo pipefail

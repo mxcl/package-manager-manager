@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-script="$(cd "$(dirname "$0")" && pwd)/build.sh"
+script="$(cd "$(dirname "$0")" && pwd)/publish.sh"
 root="$(mktemp -d)"
 trap 'rm -rf "$root"' EXIT
 git -C "$root" init --quiet
@@ -32,17 +32,15 @@ gh() {
 }
 
 planned_version=0.26.0
-eval "$(sed -n '/^    commit_release_version "\$planned_version"$/,/^    push_current_branch$/p' "$script")"
+eval "$(sed -n '/^  commit_release_version "\$planned_version"$/,/^  push_current_branch$/p' "$script")"
 # Simulate another task committing while the build and notarization run.
 git -C "$root" commit --quiet --allow-empty -m 'Concurrent change'
 
-publish=true
 clobber=false
 version="$planned_version"
 app_name='Package Manager Manager'
 dmg_path="$root/release.dmg"
 release_notes_path="$root/notes.md"
 unset RELEASE_TAG
-eval 'if $publish; then
-'"$(sed -n '/^  tag="${RELEASE_TAG:-v\$version}"$/,/^fi$/p' "$script")"
+eval "$(sed -n '/^tag="${RELEASE_TAG:-v\$version}"$/,$p' "$script")"
 printf 'PASS: release targets the pushed version commit despite HEAD moving\n'
