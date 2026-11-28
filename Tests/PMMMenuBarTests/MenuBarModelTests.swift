@@ -12,6 +12,10 @@ private struct MiseFreshnessRunner: CommandRunning {
     }
 }
 
+@Test func menuBarRefreshChecksRustupForUpdates() {
+    #expect(menuBarFreshnessManagers.contains(.rustup))
+}
+
 @Test func menuBarFreshnessFlagsStandaloneMiseAsOutdated() async throws {
     let scanner = PackageScanner(runner: MiseFreshnessRunner(), toolPaths: ["mise": "/fake/mise"], environment: [:])
     var packages: [ManagedPackage] = []

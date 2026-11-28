@@ -132,13 +132,16 @@ public struct PackageScanner: @unchecked Sendable {
         return parseCargoInstallList(result.stdout, latestVersions: latest)
     }
 
-    public func scanRustup(database: PackageDatabase) throws -> [ManagedPackage] {
+    public func scanRustup(
+        database: PackageDatabase, mode: PackageScanMode = .fresh, onWarning: ((String) -> Void)? = nil
+    ) throws -> [ManagedPackage] {
         guard let rustup = executable(named: "rustup") else { return [] }
-        let rustupPackage = rustupPackage(rustup)
+        let updates = mode.isFresh ? rustupUpdates(rustup, onWarning: onWarning) : [:]
+        let rustupPackage = rustupPackage(rustup, update: updates["rustup"])
         let result = try runner.run(rustup, ["toolchain", "list", "-v"])
         guard result.status == 0 else { return [rustupPackage] }
         return [rustupPackage] + result.stdout.split(whereSeparator: \.isNewline).compactMap { line in
-            rustupToolchain(String(line), rustup: rustup)
+            rustupToolchain(String(line), rustup: rustup, updates: updates)
         }
     }
 
@@ -1218,13 +1221,39 @@ public struct PackageScanner: @unchecked Sendable {
         return (parts.dropLast().joined(separator: " "), String(version.dropFirst()))
     }
 
-    private func rustupPackage(_ rustup: String) -> ManagedPackage {
+    private typealias RustupUpdate = (installed: String, latest: String)
+
+    private func rustupUpdates(_ rustup: String, onWarning: ((String) -> Void)?) -> [String: RustupUpdate] {
+        do {
+            let result = try runner.run(rustup, ["check"], options: .init(inactivityTimeout: defaultQueryInactivityTimeout))
+            guard result.status == 0 || result.status == 100 else {
+                onWarning?("rustup check exited with status \(result.status): \(result.stderr.trimmingCharacters(in: .whitespacesAndNewlines))")
+                return [:]
+            }
+            var updates: [String: RustupUpdate] = [:]
+            for line in result.stdout.split(whereSeparator: \.isNewline) {
+                guard let match = line.wholeMatch(of: #/^\s*(\S+)\s+-\s+update available\s*:\s*(.+?)\s+->\s+(.+?)\s*$/#),
+                      let installed = match.2.split(whereSeparator: \.isWhitespace).first,
+                      let latest = match.3.split(whereSeparator: \.isWhitespace).first else { continue }
+                // Nightly builds can change commit while keeping the same version number.
+                updates[String(match.1)] = installed == latest
+                    ? (String(match.2), String(match.3))
+                    : (String(installed), String(latest))
+            }
+            return updates
+        } catch {
+            onWarning?("rustup check failed: \(error.localizedDescription)")
+            return [:]
+        }
+    }
+
+    private func rustupPackage(_ rustup: String, update: RustupUpdate?) -> ManagedPackage {
         ManagedPackage(
             manager: .rustup,
             identifier: "rustup:rustup",
             displayName: "rustup",
-            installedVersion: rustupVersion(rustup),
-            latestVersion: nil,
+            installedVersion: update?.installed ?? rustupVersion(rustup),
+            latestVersion: update?.latest,
             summary: "Rust toolchain installer",
             category: "developer-tools",
             homepage: "https://rustup.rs/",
@@ -1235,17 +1264,17 @@ public struct PackageScanner: @unchecked Sendable {
         )
     }
 
-    private func rustupToolchain(_ line: String, rustup: String) -> ManagedPackage? {
+    private func rustupToolchain(_ line: String, rustup: String, updates: [String: RustupUpdate]) -> ManagedPackage? {
         let parts = line.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
         guard let name = parts.first else { return nil }
         let installLocation = parts.last?.hasPrefix("/") == true ? parts.last : nil
-        let rustc = rustupRustcVersion(rustup: rustup, toolchain: name)
+        let update = updates[name]
         return ManagedPackage(
             manager: .rustup,
             identifier: "rustup:toolchain:\(name)",
             displayName: name,
-            installedVersion: rustc,
-            latestVersion: nil,
+            installedVersion: update?.installed ?? rustupRustcVersion(rustup: rustup, toolchain: name),
+            latestVersion: update?.latest,
             summary: "rustup managed Rust toolchain",
             category: "language-runtime",
             homepage: "https://rustup.rs/",
@@ -1874,7 +1903,8 @@ public struct PackageScanner: @unchecked Sendable {
                         packages = try scanCargoInstall(database: database) { warnings.append($0) }
                     case .apk, .apt, .dnf, .zypper: packages = []
                     case .macApp: packages = []
-                    case .rustup: packages = try scanRustup(database: database)
+                    case .rustup:
+                        packages = try scanRustup(database: database, mode: mode) { warnings.append($0) }
                     case .homebrew: packages = try scanHomebrew(database: database, mode: mode)
                     case .mise: packages = try scanMise(database: database, mode: mode)
                     case .bun: packages = try scanBun(database: database, mode: mode)

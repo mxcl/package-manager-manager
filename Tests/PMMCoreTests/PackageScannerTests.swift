@@ -328,16 +328,17 @@ func miseScannerDoesNotFlagMissingOrOlderLatestVersion(latest: String) throws {
     let runner = RecordingRunner(responses: responses)
     let scanner = PackageScanner(
         runner: runner,
-        toolPaths: ["brew": "/fake/brew", "npm": "/fake/npm", "uv": "/fake/uv"],
+        toolPaths: ["rustup": "/fake/rustup", "brew": "/fake/brew", "npm": "/fake/npm", "uv": "/fake/uv"],
         environment: [:]
     )
     var managers = Set<PackageManagerKind>()
-    for await result in scanner.results(for: [.homebrew, .npm, .uv], database: PackageDatabase(), mode: .local) {
+    for await result in scanner.results(for: [.rustup, .homebrew, .npm, .uv], database: PackageDatabase(), mode: .local) {
         managers.insert(result.manager)
     }
 
     let calls = runner.calls.map(\.command)
-    #expect(managers == [.homebrew, .npm, .uv])
+    #expect(managers == [.rustup, .homebrew, .npm, .uv])
+    #expect(!calls.contains("/fake/rustup check"))
     #expect(!calls.contains("/fake/brew outdated --json=v2"))
     #expect(!calls.contains("/fake/npm outdated -g --json"))
     #expect(!calls.contains("/fake/uv tool list --outdated --show-paths --show-version-specifiers --show-python --color never"))
@@ -375,6 +376,11 @@ func miseScannerDoesNotFlagMissingOrOlderLatestVersion(latest: String) throws {
     defer { try? FileManager.default.removeItem(at: home) }
 
     let runner = FakeRunner(responses: [
+        "/fake/rustup check": CommandResult(stdout: """
+        stable-aarch64-apple-darwin - update available: 1.100.0 (0ef1bc386 2026-11-09) -> 1.100.1 (20ddd0171 2026-11-25)
+        1.92.0-aarch64-apple-darwin - up to date: 1.92.0 (abcd 2026-01-01)
+        rustup - update available : 1.29.0 -> 1.29.3
+        """, stderr: "", status: 100),
         "/fake/rustup --version": CommandResult(stdout: "rustup 1.29.0 (28d1352db 2026-03-05)\n", stderr: "", status: 0),
         "/fake/rustup toolchain list -v": CommandResult(stdout: """
         stable-aarch64-apple-darwin (active, default) \(stable.path)
@@ -393,7 +399,7 @@ func miseScannerDoesNotFlagMissingOrOlderLatestVersion(latest: String) throws {
             identifier: "rustup:rustup",
             displayName: "rustup",
             installedVersion: "1.29.0",
-            latestVersion: nil,
+            latestVersion: "1.29.3",
             summary: "Rust toolchain installer",
             category: "developer-tools",
             homepage: "https://rustup.rs/",
@@ -406,8 +412,8 @@ func miseScannerDoesNotFlagMissingOrOlderLatestVersion(latest: String) throws {
             manager: .rustup,
             identifier: "rustup:toolchain:stable-aarch64-apple-darwin",
             displayName: "rust stable ²",
-            installedVersion: "1.96.1",
-            latestVersion: nil,
+            installedVersion: "1.100.0",
+            latestVersion: "1.100.1",
             summary: "rustup managed Rust toolchain",
             category: "language-runtime",
             homepage: "https://rustup.rs/",
