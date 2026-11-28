@@ -21,6 +21,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     let search = NSSearchField()
     lazy var searchAccessory: NSSplitViewItemAccessoryViewController = {
         let accessory = NSSplitViewItemAccessoryViewController()
+        if #available(macOS 26.1, *) { accessory.preferredScrollEdgeEffectStyle = .soft }
         accessory.view = search
         return accessory
     }()

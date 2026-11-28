@@ -3,22 +3,19 @@ import Combine
 import PMMCore
 import SwiftUI
 
-/// A small bridge lets the existing detail/sheet composition survive the browser migration.
-struct NativePackageList: NSViewControllerRepresentable {
-    let model: MainWindowModel
-    func makeNSViewController(context: Context) -> PackageListController { PackageListController(model: model) }
-    func updateNSViewController(_ controller: PackageListController, context: Context) {}
-}
-
 @MainActor
 final class PackageListController: NSViewController, NSTableViewDataSource, NSTableViewDelegate {
     private let model: MainWindowModel
     let table = NSTableView()
     private let scroll = NSScrollView()
-    private let header = NSStackView()
+    var onToolbarUnderlapChanged: (() -> Void)?
+    var hasToolbarUnderlap: Bool {
+        scroll.contentView.bounds.minY + scroll.contentInsets.top > 0.5 && setup?.isHidden != false
+    }
+    let loadingItem = NSToolbarItem(itemIdentifier: .init("package-list-loading"))
+    let optionsItem = NSMenuToolbarItem(itemIdentifier: .init("package-list-options"))
     private var safeStackTop: NSLayoutConstraint!
     private let spinner = NSProgressIndicator()
-    private let options = NSPopUpButton(frame: .zero, pullsDown: true)
     private let message = NSTextField(wrappingLabelWithString: "")
     private let retry = NSButton(title: "Retry", target: nil, action: nil)
     private let emptyState = NSStackView()
@@ -41,13 +38,11 @@ final class PackageListController: NSViewController, NSTableViewDataSource, NSTa
         spinner.style = .spinning
         spinner.controlSize = .small
         spinner.isDisplayedWhenStopped = false
-        options.setAccessibilityLabel("Filter and sort packages")
-        options.setContentHuggingPriority(.required, for: .horizontal)
-        header.addArrangedSubview(spinner)
-        header.addArrangedSubview(options)
-        header.spacing = 8
-        header.edgeInsets = NSEdgeInsets(top: 0, left: 12, bottom: 0, right: 12)
-        header.heightAnchor.constraint(equalToConstant: 42).isActive = true
+        loadingItem.label = "Loading packages"
+        loadingItem.view = spinner
+        optionsItem.label = "Filter and sort packages"
+        optionsItem.image = NSImage(systemSymbolName: "line.3.horizontal.decrease", accessibilityDescription: optionsItem.label)
+        optionsItem.showsIndicator = true
 
         table.addTableColumn(NSTableColumn(identifier: .init("package")))
         table.headerView = nil
@@ -59,12 +54,15 @@ final class PackageListController: NSViewController, NSTableViewDataSource, NSTa
         table.delegate = self
         table.setAccessibilityIdentifier("package-list")
         table.setAccessibilityLabel("Packages")
+        scroll.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(scrollBoundsChanged),
+                                               name: NSView.boundsDidChangeNotification, object: scroll.contentView)
         scroll.documentView = table
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = false
         setup = NSHostingView(rootView: PackageListSetupView(model: model))
         setup.sizingOptions = [.intrinsicContentSize]
-        let stack = NSStackView(views: [header, setup, scroll])
+        let stack = NSStackView(views: [setup, scroll])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 0
@@ -79,7 +77,7 @@ final class PackageListController: NSViewController, NSTableViewDataSource, NSTa
             stack.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             stack.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
-        for child in [header, setup!, scroll] { child.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
+        for child in [setup!, scroll] { child.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
         scroll.setContentHuggingPriority(.defaultLow, for: .vertical)
 
         retry.target = self
@@ -97,19 +95,6 @@ final class PackageListController: NSViewController, NSTableViewDataSource, NSTa
             emptyState.topAnchor.constraint(equalTo: scroll.topAnchor, constant: 55),
             emptyState.widthAnchor.constraint(lessThanOrEqualTo: scroll.widthAnchor, constant: -24),
         ])
-        // The window toolbar floats over the detail panes. Back just the list title
-        // with its native material as rows scroll underneath.
-        let titleBackdrop = NSVisualEffectView()
-        titleBackdrop.material = .titlebar
-        titleBackdrop.blendingMode = .withinWindow
-        titleBackdrop.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(titleBackdrop)
-        NSLayoutConstraint.activate([
-            titleBackdrop.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            titleBackdrop.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            titleBackdrop.topAnchor.constraint(equalTo: view.topAnchor),
-            titleBackdrop.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-        ])
         observation = Publishers.MergeMany([
             uiChange(model.$packageListRevision), uiChange(model.$remoteHostStates),
             uiChange(model.$selectedSection), uiChange(model.$selectedRemoteHostID), uiChange(model.$selectedRemoteSection),
@@ -121,6 +106,8 @@ final class PackageListController: NSViewController, NSTableViewDataSource, NSTa
         ]).sink { [weak self] in self?.scheduleRefresh() }
         refresh()
     }
+
+    @objc private func scrollBoundsChanged() { onToolbarUnderlapChanged?() }
 
     private func scheduleRefresh() {
         guard !refreshScheduled else { return }
@@ -139,15 +126,13 @@ final class PackageListController: NSViewController, NSTableViewDataSource, NSTa
         let context = PackageRowContext(model: model)
         let loading = model.displayedPackagesAreLoading
         if loading { spinner.startAnimation(nil) } else { spinner.stopAnimation(nil) }
-        options.isHidden = model.activeSidebarSection?.categoryIdentifier == nil
-        if !options.isHidden { updateOptions() }
+        if model.activeSidebarSection?.categoryIdentifier != nil { updateOptions() }
         let hasSetup = model.activeSidebarSection.map {
             model.setupOffer(for: $0) != nil || model.isDetectingSetupOffer(for: $0)
         } ?? false
-        header.isHidden = !loading && options.isHidden
         setup.isHidden = !hasSetup
-        // Let rows scroll under the toolbar. Keep setup and filter controls below it.
-        safeStackTop.isActive = !header.isHidden || hasSetup
+        // Let rows scroll under the toolbar. Keep setup controls below it.
+        safeStackTop.isActive = hasSetup
         emptyState.isHidden = !next.isEmpty || hasSetup
         message.stringValue = loading ? "Loading packages…" : (model.displayedPackagesError ?? "No packages")
         retry.isHidden = model.displayedPackagesError == nil || model.selectedRemoteHostID == nil
@@ -226,7 +211,6 @@ final class PackageListController: NSViewController, NSTableViewDataSource, NSTa
 
     private func updateOptions() {
         let menu = NSMenu()
-        menu.addItem(withTitle: "Options", action: nil, keyEquivalent: "")
         for (title, tag, checked) in [("CLIs", 0, model.showsCategoryCLIs), ("GUIs", 1, model.showsCategoryGUIs)] {
             let item = menu.addItem(withTitle: title, action: #selector(changeOption(_:)), keyEquivalent: "")
             item.target = self; item.tag = tag; item.state = checked ? .on : .off
@@ -236,7 +220,7 @@ final class PackageListController: NSViewController, NSTableViewDataSource, NSTa
             let item = menu.addItem(withTitle: sort.rawValue, action: #selector(changeOption(_:)), keyEquivalent: "")
             item.target = self; item.tag = index + 2; item.state = model.categorySortOrder == sort ? .on : .off
         }
-        options.menu = menu
+        optionsItem.menu = menu
     }
     @objc private func changeOption(_ sender: NSMenuItem) {
         switch sender.tag {

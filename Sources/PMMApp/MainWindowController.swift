@@ -10,6 +10,9 @@ final class MainWindowController: NSViewController, NSToolbarDelegate {
     private let usesNativeBrowser: Bool
     private var hosting: NSHostingController<MainWindowRootView>!
     private var sidebar: SidebarController!
+    private var packageList: PackageListController!
+    private var packageListItem: NSSplitViewItem!
+    private var listSeparator: NSTrackingSeparatorToolbarItem!
     private var subscriptions: Set<AnyCancellable> = []
     private var toolbarRefreshScheduled = false
     private var showsAppUpdateButton = false
@@ -47,7 +50,17 @@ final class MainWindowController: NSViewController, NSToolbarDelegate {
             sidebarItem.canCollapse = false
             sidebarItem.addTopAlignedAccessoryViewController(sidebar.searchAccessory)
             split.addSplitViewItem(sidebarItem)
-            split.addSplitViewItem(NSSplitViewItem(viewController: hosting))
+            packageList = PackageListController(model: model)
+            packageList.onToolbarUnderlapChanged = { [weak self] in self?.updateToolbarBackground() }
+            packageListItem = NSSplitViewItem(contentListWithViewController: packageList)
+            packageListItem.minimumThickness = 252
+            packageListItem.maximumThickness = 252
+            packageListItem.isCollapsed = model.showsDashboard
+            split.addSplitViewItem(packageListItem)
+            let detail = NSSplitViewItem(viewController: hosting)
+            detail.titlebarSeparatorStyle = .none
+            split.addSplitViewItem(detail)
+            listSeparator = NSTrackingSeparatorToolbarItem(identifier: .init("package-list-divider"), splitView: split.splitView, dividerIndex: 1)
             addChild(split)
             pin(split.view, to: view)
         } else {
@@ -109,15 +122,29 @@ final class MainWindowController: NSViewController, NSToolbarDelegate {
         guard let package = model.selectedPackage else { return nil }
         return mainWindowSelectedBrowserLink(in: mainWindowBrowserLinks(for: package), selectedTab: model.selectedLinkTab)
     }
+    private func updateToolbarBackground() {
+        guard isViewLoaded, let window = view.window else { return }
+        let transparent = !model.showsDashboard && !packageList.hasToolbarUnderlap
+        if window.titlebarAppearsTransparent != transparent {
+            window.titlebarAppearsTransparent = transparent
+        }
+    }
+
     private func refreshToolbar() {
         guard usesNativeBrowser, let toolbar = nativeToolbar else { return }
         if let window = view.window {
-            window.titlebarAppearsTransparent = !model.showsDashboard
-            window.titlebarSeparatorStyle = model.showsDashboard ? .automatic : .none
+            updateToolbarBackground()
             window.title = model.showsDashboard ? "Package Manager Manager" : model.displayedSectionTitle
             window.titleVisibility = model.showsDashboard ? .hidden : .visible
         }
-        var desired: [NSToolbarItem.Identifier] = [.flexibleSpace]
+        if packageListItem.isCollapsed != model.showsDashboard { packageListItem.isCollapsed = model.showsDashboard }
+        var desired: [NSToolbarItem.Identifier] = [.sidebarTrackingSeparator]
+        if !model.showsDashboard {
+            if model.displayedPackagesAreLoading { desired.append(packageList.loadingItem.itemIdentifier) }
+            if model.activeSidebarSection?.categoryIdentifier != nil { desired.append(packageList.optionsItem.itemIdentifier) }
+            desired.append(listSeparator.itemIdentifier)
+        }
+        desired.append(.flexibleSpace)
         if !model.showsDashboard {
             if model.showsUpdateAllOutdatedPackages {
                 if model.isCheckingAppsBeforeUpdate { desired.append(checkingItem.itemIdentifier) }
@@ -136,11 +163,14 @@ final class MainWindowController: NSViewController, NSToolbarDelegate {
         if model.isCheckingAppsBeforeUpdate { checkSpinner.startAnimation(nil) } else { checkSpinner.stopAnimation(nil) }
     }
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.flexibleSpace, checkingItem.itemIdentifier, selectedUpdateItem.itemIdentifier, updateItem.itemIdentifier, browserItem.itemIdentifier, appUpdateItem.itemIdentifier]
+        [.sidebarTrackingSeparator, packageList.loadingItem.itemIdentifier, packageList.optionsItem.itemIdentifier, listSeparator.itemIdentifier, .flexibleSpace, checkingItem.itemIdentifier, selectedUpdateItem.itemIdentifier, updateItem.itemIdentifier, browserItem.itemIdentifier, appUpdateItem.itemIdentifier]
     }
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { [.flexibleSpace] }
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
         switch id {
+        case listSeparator.itemIdentifier: return listSeparator
+        case packageList.loadingItem.itemIdentifier: return packageList.loadingItem
+        case packageList.optionsItem.itemIdentifier: return packageList.optionsItem
         case checkingItem.itemIdentifier:
             checkSpinner.style = .spinning
             checkSpinner.controlSize = .small
@@ -268,15 +298,10 @@ struct MainWindowRootView: View {
             }
         } else {
             HStack(spacing: 0) {
-                Group {
-                    if usesNativeBrowser {
-                        NativePackageList(model: model)
-                            .ignoresSafeArea(.container, edges: .top)
-                    }
-                    else { MainWindowPackageListView(model: model) }
+                if !usesNativeBrowser {
+                    MainWindowPackageListView(model: model).frame(width: 252)
+                    Divider()
                 }
-                .frame(width: 252)
-                Divider()
                 Group {
                     if model.hasMultipleSelectedPackages {
                         ContentUnavailableView {

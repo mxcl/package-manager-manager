@@ -150,7 +150,7 @@ private func browserFixture(_ packages: [ManagedPackage]) -> MainWindowModel {
 }
 
 @MainActor
-@Test func outdatedWindowUsesNativeToolbarAndScrollsUnderItsTitle() throws {
+@Test func outdatedWindowUsesNativeToolbarAndScrollsUnderItsTitle() async throws {
     let model = browserFixture((0..<24).map {
         ManagedPackage(manager: .homebrew, name: "package-\($0)", installedVersion: "1", latestVersion: "2")
     })
@@ -192,10 +192,21 @@ private func browserFixture(_ packages: [ManagedPackage]) -> MainWindowModel {
     #expect(search.currentEditor() != nil)
     let web = try #require(descendant(in: controller.view) { (_: WKWebView) in true })
     #expect(web.convert(web.bounds, to: nil).maxY == controller.view.convert(controller.view.bounds, to: nil).maxY)
-    #expect(window.titlebarAppearsTransparent)
+    let separator = try #require(window.toolbar?.items.compactMap { $0 as? NSTrackingSeparatorToolbarItem }.first { $0.dividerIndex == 1 })
+    #expect(table.isDescendant(of: separator.splitView.arrangedSubviews[1]))
     let scroll = try #require(table.enclosingScrollView)
     #expect(scroll.convert(scroll.bounds, to: nil).maxY > window.contentLayoutRect.maxY)
     #expect(table.convert(table.rect(ofRow: 0), to: nil).maxY <= window.contentLayoutRect.maxY + 1)
+    #expect(window.titlebarAppearsTransparent)
+    scroll.contentView.scroll(to: NSPoint(x: 0, y: 200))
+    #expect(!window.titlebarAppearsTransparent)
+    scroll.contentView.scroll(to: NSPoint(x: 0, y: -scroll.contentInsets.top))
+    #expect(window.titlebarAppearsTransparent)
+    model.selectSection(.home)
+    await Task.yield()
+    model.selectSection(.installed)
+    await Task.yield()
+    #expect(!separator.splitView.isSubviewCollapsed(separator.splitView.arrangedSubviews[1]))
 }
 
 @MainActor
