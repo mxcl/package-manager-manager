@@ -44,6 +44,7 @@ final class MainWindowController: NSViewController, NSToolbarDelegate {
             sidebarItem.minimumThickness = 250
             sidebarItem.maximumThickness = 250
             sidebarItem.canCollapse = false
+            sidebarItem.addTopAlignedAccessoryViewController(sidebar.searchAccessory)
             split.addSplitViewItem(sidebarItem)
             split.addSplitViewItem(NSSplitViewItem(viewController: hosting))
             addChild(split)

@@ -181,6 +181,12 @@ private func browserFixture(_ packages: [ManagedPackage]) -> MainWindowModel {
     let table = try #require(descendant(in: controller.view) { (table: NSTableView) in
         table.accessibilityIdentifier() == "package-list"
     })
+    let search = try #require(descendant(in: controller.view) { (_: NSSearchField) in true })
+    #expect(search.controlSize == .large)
+    let outline = try #require(descendant(in: controller.view) { (_: NSOutlineView) in true })
+    #expect(outline.convert(outline.rect(ofRow: 0), to: nil).maxY <= search.convert(search.bounds, to: nil).minY)
+    controller.focusSearch(nil)
+    #expect(search.currentEditor() != nil)
     let web = try #require(descendant(in: controller.view) { (_: WKWebView) in true })
     #expect(web.convert(web.bounds, to: nil).maxY == controller.view.convert(controller.view.bounds, to: nil).maxY)
     #expect(window.titlebarAppearsTransparent)

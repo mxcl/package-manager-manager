@@ -19,6 +19,11 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     let model: MainWindowModel
     let outline = NSOutlineView()
     let search = NSSearchField()
+    lazy var searchAccessory: NSSplitViewItemAccessoryViewController = {
+        let accessory = NSSplitViewItemAccessoryViewController()
+        accessory.view = search
+        return accessory
+    }()
     private var nodes: [Node] = []
     private var entries: [SidebarEntry] = []
     private var applyingSelection = false
@@ -36,10 +41,9 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override func loadView() {
-        let background = NSVisualEffectView()
-        background.material = .sidebar
-        background.blendingMode = .withinWindow
-        view = background
+        view = NSView()
+        search.controlSize = .large
+        search.font = .systemFont(ofSize: NSFont.systemFontSize)
         search.placeholderString = "Search"
         search.delegate = self
         search.sendsSearchStringImmediately = true
@@ -60,18 +64,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         scroll.documentView = outline
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = false
-        view.addSubview(search)
-        view.addSubview(scroll)
-        search.translatesAutoresizingMaskIntoConstraints = false
-        scroll.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            search.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
-            search.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
-            search.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
-            scroll.topAnchor.constraint(equalTo: search.bottomAnchor, constant: 12),
-            scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor), scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            scroll.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-        ])
+        pin(scroll, to: view)
         observation = Publishers.MergeMany([
             uiChange(model.$packageListRevision), uiChange(model.$remoteHosts), uiChange(model.$remoteHostStates),
             uiChange(model.$selectedSection), uiChange(model.$selectedRemoteHostID), uiChange(model.$selectedRemoteSection),
