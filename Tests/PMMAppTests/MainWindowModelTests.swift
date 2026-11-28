@@ -396,7 +396,7 @@ private func attributeRunCount(in string: NSAttributedString) -> Int {
 @Test func updateAllToolbarStateOnlyEnablesForOutdatedSectionWithSupportedPackages() {
     let model = MainWindowModel(userDefaults: UserDefaults(suiteName: UUID().uuidString)!)
     let supported = ManagedPackage(manager: .homebrew, name: "git", installedVersion: "1", latestVersion: "2")
-    let unsupported = ManagedPackage(manager: .rustup, name: "rustup", installedVersion: "1", latestVersion: "2")
+    let unsupported = ManagedPackage(manager: .uvx, name: "ruff", installedVersion: "1", latestVersion: "2")
 
     model.apply(
         inventory: PackageInventory(packages: [supported, unsupported]),
@@ -428,15 +428,16 @@ private func attributeRunCount(in string: NSAttributedString) -> Int {
 }
 
 @MainActor
-@Test func selectingOneOutdatedRustToolchainEnablesUpdateSelected() {
+@Test(arguments: ["rustup:rustup", "rustup:toolchain:stable-aarch64-apple-darwin"])
+func selectingOneOutdatedRustupPackageEnablesUpdateSelected(identifier: String) {
     let model = MainWindowModel(userDefaults: UserDefaults(suiteName: UUID().uuidString)!)
-    let toolchain = ManagedPackage(manager: .rustup, identifier: "rustup:toolchain:stable-aarch64-apple-darwin",
+    let package = ManagedPackage(manager: .rustup, identifier: identifier,
                                    installedVersion: "1.100.0", latestVersion: "1.100.1")
-    model.apply(snapshot: PackageHostSnapshot(inventory: PackageInventory(packages: [toolchain])))
+    model.apply(snapshot: PackageHostSnapshot(inventory: PackageInventory(packages: [package])))
     model.selectSection(.outdated)
-    model.select(toolchain)
+    model.select(package)
     #expect(model.canUpdateSelectedOutdatedPackages)
-    #expect(model.selectedUpdatablePackages.map(\.id) == [toolchain.id])
+    #expect(model.selectedUpdatablePackages.map(\.id) == [package.id])
 }
 
 @MainActor

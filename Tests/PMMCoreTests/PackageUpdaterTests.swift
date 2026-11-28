@@ -50,6 +50,17 @@ private final class ProgressRecorder: @unchecked Sendable {
     }
 }
 
+@Test func rustupUpdatesTheScannedInstaller() throws {
+    let runner = RecordingRunner()
+    let updater = PackageUpdater(runner: runner, toolPaths: ["rustup": "/other/rustup"])
+    let installer = ManagedPackage(manager: .rustup, identifier: "rustup:rustup",
+                                   installedVersion: "1.29.0", latestVersion: "1.29.3",
+                                   binaryPath: "/usr/local/bin/rustup")
+    #expect(PackageUpdater.supports(installer))
+    try updater.update(installer)
+    #expect(runner.commands == ["/usr/local/bin/rustup self update"])
+}
+
 @Test func rustupUpdatesOnlyTheNamedToolchain() throws {
     let runner = RecordingRunner()
     let updater = PackageUpdater(runner: runner, toolPaths: ["rustup": "/fake/rustup"])
@@ -195,7 +206,7 @@ private final class ProgressRecorder: @unchecked Sendable {
     let updater = PackageUpdater()
 
     #expect(throws: PackageUpdateError.unsupportedManager(.rustup)) {
-        try updater.update(package(.rustup, "rustup:rustup"))
+        try updater.update(package(.rustup, "rustup:unknown"))
     }
     #expect(throws: PackageUpdateError.unsupportedManager(.uvx)) {
         try updater.update(package(.uvx, "ruff"))

@@ -168,7 +168,7 @@ private final class LockedStrings: @unchecked Sendable {
 
 @Test func menuBarUpdateAllOnlyIncludesSupportedOutdatedPackagesWhenIdle() {
     let supported = ManagedPackage(manager: .homebrew, name: "git", installedVersion: "1.0.0", latestVersion: "2.0.0")
-    let unsupported = ManagedPackage(manager: .rustup, name: "rustup", installedVersion: "1.0.0", latestVersion: "2.0.0")
+    let unsupported = ManagedPackage(manager: .uvx, name: "ruff", installedVersion: "1.0.0", latestVersion: "2.0.0")
     let current = ManagedPackage(manager: .npm, name: "eslint", installedVersion: "9.0.0", latestVersion: "9.0.0")
     let snapshot = PackageHostSnapshot(inventory: PackageInventory(packages: [supported, unsupported, current]))
     let busy = PackageHostSnapshot(
