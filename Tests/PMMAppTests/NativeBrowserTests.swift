@@ -168,6 +168,9 @@ private func browserFixture(_ packages: [ManagedPackage]) -> MainWindowModel {
     #expect(window.title == "Outdated")
     #expect(window.toolbarStyle == .unified)
     let item = try #require(window.toolbar?.items.first { $0.itemIdentifier.rawValue == "update-packages" })
+    let selected = try #require(window.toolbar?.items.first { $0.title == "Update Selected" })
+    #expect(selected.isEnabled)
+    #expect(item.isEnabled)
     #expect(item.title == "Update All")
     #expect(item.view == nil)
 

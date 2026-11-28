@@ -899,16 +899,19 @@ final class MainWindowModel: NSObject, ObservableObject {
         selectedRemoteSection == .outdated || (!isRemoteSelection && selectedSection == .outdated)
     }
 
+    private var canStartOutdatedUpdate: Bool {
+        showsUpdateAllOutdatedPackages && !displayedPackagesAreLoading && !isPackageActionRunning
+    }
+
     var canUpdateAllOutdatedPackages: Bool {
-        guard showsUpdateAllOutdatedPackages, !displayedPackagesAreLoading, !isPackageActionRunning else { return false }
-        return !packagesToUpdate.isEmpty && (!hasMultipleSelectedPackages || packagesToUpdate.count == selectedPackageIDs.count)
+        canStartOutdatedUpdate && !updatableOutdatedPackages.isEmpty
+    }
+
+    var canUpdateSelectedOutdatedPackages: Bool {
+        canStartOutdatedUpdate && !selectedUpdatablePackages.isEmpty
     }
 
     var hasMultipleSelectedPackages: Bool { selectedPackageIDs.count > 1 }
-    var updateOutdatedPackagesButtonTitle: String {
-        if hasMultipleSelectedPackages { return "Update Selected" }
-        return selectedRemoteState?.systemPackageManager?.isLinuxSystem == true ? "Update System" : "Update All"
-    }
 
     func reload() {
         nativeCaskRecipes = [:]
@@ -1288,16 +1291,26 @@ final class MainWindowModel: NSObject, ObservableObject {
     func updateAllOutdatedPackages() {
         guard canUpdateAllOutdatedPackages else { return }
         if let host = selectedRemoteHost {
-            if hasMultipleSelectedPackages || selectedRemoteState?.inventory?.packages.contains(where: { PackageActions.usesNativeManagement($0) }) == true {
-                runRemoteAction(.updateSelected(packagesToUpdate), package: nil, host: host)
+            if selectedRemoteState?.inventory?.packages.contains(where: { PackageActions.usesNativeManagement($0) }) == true {
+                runRemoteAction(.updateSelected(updatableOutdatedPackages), package: nil, host: host)
                 return
             }
             runRemoteAction(.updateAll, package: nil, host: host)
             return
         }
-        let ids = hasMultipleSelectedPackages ? packagesToUpdate.map(\.id) : []
         if usesPackageHostNotifications {
-            PackageHostNotifications.postUpdateAllRequested(packageIDs: ids)
+            PackageHostNotifications.postUpdateAllRequested(packageIDs: [])
+        }
+    }
+
+    func updateSelectedOutdatedPackages() {
+        guard canStartOutdatedUpdate else { return }
+        let packages = selectedUpdatablePackages
+        guard !packages.isEmpty else { return }
+        if let host = selectedRemoteHost {
+            runRemoteAction(.updateSelected(packages), package: nil, host: host)
+        } else if usesPackageHostNotifications {
+            PackageHostNotifications.postUpdateAllRequested(packageIDs: packages.map(\.id))
         }
     }
 
@@ -1590,16 +1603,15 @@ final class MainWindowModel: NSObject, ObservableObject {
     private var updatableOutdatedPackages: [ManagedPackage] {
         if isRemoteSelection {
             let packages = displayedPackages.filter(canUpdate)
-            guard !hasMultipleSelectedPackages,
-                  let manager = selectedRemoteState?.systemPackageManager,
+            guard let manager = selectedRemoteState?.systemPackageManager,
                   manager.isLinuxSystem else { return packages }
             return packages.filter { $0.manager == manager }
         }
         return (packageIndex.packagesBySection[.outdated] ?? []).filter(canUpdate)
     }
 
-    private var packagesToUpdate: [ManagedPackage] {
-        guard hasMultipleSelectedPackages else { return updatableOutdatedPackages }
+    var selectedUpdatablePackages: [ManagedPackage] {
+        guard !selectedPackageIDs.isEmpty else { return [] }
         return displayedPackages.filter { selectedPackageIDs.contains($0.id) && canUpdate($0) }
     }
 

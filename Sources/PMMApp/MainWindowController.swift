@@ -15,6 +15,7 @@ final class MainWindowController: NSViewController, NSToolbarDelegate {
     private var showsAppUpdateButton = false
     private var updateApp: () -> Void = {}
     private let updateItem = NSToolbarItem(itemIdentifier: .init("update-packages"))
+    private let selectedUpdateItem = NSToolbarItem(itemIdentifier: .init("update-selected-packages"))
     private let browserItem = NSToolbarItem(itemIdentifier: .init("open-browser"))
     private let appUpdateItem = NSToolbarItem(itemIdentifier: .init("update-app"))
     private var nativeToolbar: NSToolbar?
@@ -120,6 +121,7 @@ final class MainWindowController: NSViewController, NSToolbarDelegate {
         if !model.showsDashboard {
             if model.showsUpdateAllOutdatedPackages {
                 if model.isCheckingAppsBeforeUpdate { desired.append(checkingItem.itemIdentifier) }
+                if !model.selectedPackageIDs.isEmpty { desired.append(selectedUpdateItem.itemIdentifier) }
                 desired.append(updateItem.itemIdentifier)
             }
             if browserLink != nil { desired.append(browserItem.itemIdentifier) }
@@ -129,13 +131,12 @@ final class MainWindowController: NSViewController, NSToolbarDelegate {
             while !toolbar.items.isEmpty { toolbar.removeItem(at: toolbar.items.count - 1) }
             for (index, id) in desired.enumerated() { toolbar.insertItem(withItemIdentifier: id, at: index) }
         }
-        updateItem.label = model.updateOutdatedPackagesButtonTitle
-        updateItem.title = model.updateOutdatedPackagesButtonTitle
+        selectedUpdateItem.isEnabled = model.canUpdateSelectedOutdatedPackages
         updateItem.isEnabled = model.canUpdateAllOutdatedPackages
         if model.isCheckingAppsBeforeUpdate { checkSpinner.startAnimation(nil) } else { checkSpinner.stopAnimation(nil) }
     }
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.flexibleSpace, checkingItem.itemIdentifier, updateItem.itemIdentifier, browserItem.itemIdentifier, appUpdateItem.itemIdentifier]
+        [.flexibleSpace, checkingItem.itemIdentifier, selectedUpdateItem.itemIdentifier, updateItem.itemIdentifier, browserItem.itemIdentifier, appUpdateItem.itemIdentifier]
     }
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { [.flexibleSpace] }
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
@@ -147,13 +148,17 @@ final class MainWindowController: NSViewController, NSToolbarDelegate {
             checkingItem.label = "Checking apps"
             checkingItem.isBordered = false
             return checkingItem
-        case updateItem.itemIdentifier:
-            updateItem.target = self
-            updateItem.action = #selector(updatePackages)
-            updateItem.image = NSImage(systemSymbolName: "arrow.down.circle", accessibilityDescription: nil)
-            updateItem.isBordered = true
-            updateItem.autovalidates = false
-            return updateItem
+        case updateItem.itemIdentifier, selectedUpdateItem.itemIdentifier:
+            let isSelection = id == selectedUpdateItem.itemIdentifier
+            let item = isSelection ? selectedUpdateItem : updateItem
+            item.title = isSelection ? "Update Selected" : "Update All"
+            item.label = item.title
+            item.target = self
+            item.action = isSelection ? #selector(updateSelectedPackages) : #selector(updatePackages)
+            item.image = NSImage(systemSymbolName: "arrow.down.circle", accessibilityDescription: nil)
+            item.isBordered = true
+            item.autovalidates = false
+            return item
         case browserItem.itemIdentifier:
             browserItem.label = "Open in Browser"
             browserItem.toolTip = "Open in Browser"
@@ -171,6 +176,7 @@ final class MainWindowController: NSViewController, NSToolbarDelegate {
         }
     }
     @objc private func updatePackages() { model.updateAllOutdatedPackages() }
+    @objc private func updateSelectedPackages() { model.updateSelectedOutdatedPackages() }
     @objc private func openBrowser() { if let url = browserLink?.url { NSWorkspace.shared.open(url) } }
     @objc private func installAppUpdate() { updateApp() }
 }
@@ -276,7 +282,7 @@ struct MainWindowRootView: View {
                         ContentUnavailableView {
                             Label("\(model.selectedPackageIDs.count) Packages Selected", systemImage: "shippingbox")
                         } description: {
-                            Text("Use Update Selected to update these packages.")
+                            Text("\(model.selectedUpdatablePackages.count) of these packages can be updated.")
                         }
                     } else {
                         HStack(spacing: 0) {
@@ -315,13 +321,24 @@ struct MainWindowRootView: View {
     @ToolbarContentBuilder
     private var updateAllToolbarItem: some ToolbarContent {
         if model.showsUpdateAllOutdatedPackages {
+            if !model.selectedPackageIDs.isEmpty {
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        model.updateSelectedOutdatedPackages()
+                    } label: {
+                        Label("Update Selected", systemImage: "arrow.down.circle")
+                    }
+                    .disabled(!model.canUpdateSelectedOutdatedPackages)
+                    .labelStyle(.titleAndIcon)
+                }
+            }
             ToolbarItem(placement: .primaryAction) {
                 Button {
                     model.updateAllOutdatedPackages()
                 } label: {
                     HStack {
                         if model.isCheckingAppsBeforeUpdate { ProgressView().controlSize(.small) }
-                        Label(model.updateOutdatedPackagesButtonTitle, systemImage: "arrow.down.circle")
+                        Label("Update All", systemImage: "arrow.down.circle")
                     }
                 }
                 .disabled(!model.canUpdateAllOutdatedPackages)

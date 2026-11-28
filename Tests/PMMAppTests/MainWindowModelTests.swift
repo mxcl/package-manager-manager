@@ -411,6 +411,14 @@ private func attributeRunCount(in string: NSAttributedString) -> Int {
     #expect(model.showsUpdateAllOutdatedPackages)
     #expect(model.canUpdateAllOutdatedPackages)
 
+    #expect(!model.canUpdateSelectedOutdatedPackages)
+    model.selectPackages([supported.id, unsupported.id])
+    #expect(model.canUpdateSelectedOutdatedPackages)
+    #expect(model.selectedUpdatablePackages == [supported])
+    model.selectPackages([unsupported.id])
+    #expect(!model.canUpdateSelectedOutdatedPackages)
+    #expect(model.canUpdateAllOutdatedPackages)
+
     model.apply(snapshot: PackageHostSnapshot(
         inventory: PackageInventory(packages: [supported, unsupported]),
         runningAction: PackageHostRunningAction(kind: .update, packageID: supported.id, displayName: "git")
@@ -434,14 +442,15 @@ private func attributeRunCount(in string: NSAttributedString) -> Int {
 
     #expect(model.selectedPackage == nil)
     #expect(model.hasMultipleSelectedPackages)
-    #expect(model.updateOutdatedPackagesButtonTitle == "Update Selected")
+    #expect(model.canUpdateSelectedOutdatedPackages)
     #expect(model.canUpdateAllOutdatedPackages)
 
     model.selectPackages([git.id])
 
     #expect(model.selectedPackage == git)
     #expect(!model.hasMultipleSelectedPackages)
-    #expect(model.updateOutdatedPackagesButtonTitle == "Update All")
+    #expect(model.canUpdateSelectedOutdatedPackages)
+    #expect(model.selectedUpdatablePackages == [git])
 }
 
 @MainActor
@@ -1890,6 +1899,7 @@ private func package(
 
     model.searchText = ""
     await model.waitForSearch()
+    model.select(outdated)
     model.updateAllOutdatedPackages()
     await waitForRemoteModel { runner.invocationCount == 2 }
     #expect(runner.lastArguments?.last?.contains("'remote' 'update-all'") == true)
@@ -1914,14 +1924,14 @@ private func package(
     model.selectRemoteHost(host.id, section: .outdated)
 
     #expect(model.remoteHostStates[host.id]?.hostDescription == "Amazon Linux 2023 (aarch64)")
-    #expect(model.updateOutdatedPackagesButtonTitle == "Update System")
+    #expect(!model.canUpdateAllOutdatedPackages)
     #expect(!model.canUpdate(package))
     #expect(!model.canUninstall(package))
     #expect(model.isReadOnlySystemPackage(package))
 }
 
 @MainActor
-@Test func remoteMultipleSelectionUpdatesOnlySelectedPackages() async throws {
+@Test(arguments: [1, 2]) func remoteSelectionUpdatesOnlySelectedPackages(count: Int) async throws {
     let eslint = package(.npm, "eslint", installedVersion: "1.0.0", latestVersion: "2.0.0")
     let prettier = package(.npm, "prettier", installedVersion: "1.0.0", latestVersion: "2.0.0")
     let runner = MainWindowRemoteRunner(response: RemoteControlResponse(inventory: PackageInventory(packages: [eslint, prettier])))
@@ -1934,10 +1944,13 @@ private func package(
     await waitForRemoteModel { model.remoteHostStates[host.id]?.inventory != nil }
 
     model.selectRemoteHost(host.id, section: .outdated)
-    model.selectPackages([eslint.id, prettier.id])
-    model.updateAllOutdatedPackages()
+    model.selectPackages(Set([eslint.id, prettier.id].prefix(count)))
+    model.updateSelectedOutdatedPackages()
 
-    await waitForRemoteModel { runner.invocationCount == 3 }
+    await waitForRemoteModel { runner.invocationCount == 1 + count }
+    if count == 1 {
+        #expect(runner.lastArguments?.last?.contains("eslint") == true)
+    }
     #expect(runner.lastArguments?.last?.contains("'remote' 'update'") == true)
     #expect(runner.lastArguments?.last?.contains("'remote' 'update-all'") == false)
 }
