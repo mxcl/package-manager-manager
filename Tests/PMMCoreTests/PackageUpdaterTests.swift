@@ -50,6 +50,17 @@ private final class ProgressRecorder: @unchecked Sendable {
     }
 }
 
+@Test func rustupUpdatesOnlyTheNamedToolchain() throws {
+    let runner = RecordingRunner()
+    let updater = PackageUpdater(runner: runner, toolPaths: ["rustup": "/fake/rustup"])
+    let toolchain = package(.rustup, "rustup:toolchain:stable-aarch64-apple-darwin")
+
+    #expect(PackageUpdater.supports(toolchain))
+    try updater.update(toolchain)
+    #expect(runner.commands == ["/fake/rustup update --no-self-update -- stable-aarch64-apple-darwin"])
+    #expect(!PackageUpdater.supports(package(.rustup, "rustup:toolchain:")))
+}
+
 @Test func packageUpdaterRunsManagerCommands() throws {
     let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
     let pkgxRoot = temp.appendingPathComponent(".pkgx", isDirectory: true)

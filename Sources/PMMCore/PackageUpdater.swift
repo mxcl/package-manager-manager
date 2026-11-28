@@ -36,7 +36,12 @@ public struct PackageUpdater: Sendable {
                     .updateCommands(for: package.packageToken),
                 onProgress: onProgress
             )
-        case .apk, .apt, .dnf, .zypper, .rustup, .skills:
+        case .rustup:
+            guard let toolchain = Self.rustupToolchainName(package) else {
+                throw PackageUpdateError.unsupportedManager(.rustup)
+            }
+            try run("rustup", ["update", "--no-self-update", "--", toolchain], onProgress: onProgress)
+        case .apk, .apt, .dnf, .zypper, .skills:
             throw PackageUpdateError.unsupportedManager(package.manager)
         case .mise:
             guard package.identifier == "mise:mise" else { throw PackageUpdateError.unsupportedManager(.mise) }
@@ -145,8 +150,16 @@ public struct PackageUpdater: Sendable {
         case .apk, .apt, .cargoInstall, .dnf, .zypper, .homebrew, .npm, .npx, .pnpm, .bun, .pipx, .uv, .goInstall, .pkgx: package.isOutdated
         case .macApp: package.isOutdated && package.appStoreID != nil
         case .mise: package.identifier == "mise:mise" && package.isOutdated
-        case .rustup, .skills, .uvx: false
+        case .rustup: package.isOutdated && rustupToolchainName(package) != nil
+        case .skills, .uvx: false
         }
+    }
+
+    private static func rustupToolchainName(_ package: ManagedPackage) -> String? {
+        let prefix = "rustup:toolchain:"
+        guard package.identifier.hasPrefix(prefix) else { return nil }
+        let name = package.identifier.dropFirst(prefix.count)
+        return name.isEmpty ? nil : String(name)
     }
 
     /// Runs commands in order until one succeeds, reporting each fallback as it happens. Managers

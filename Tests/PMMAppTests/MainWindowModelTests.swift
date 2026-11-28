@@ -428,6 +428,18 @@ private func attributeRunCount(in string: NSAttributedString) -> Int {
 }
 
 @MainActor
+@Test func selectingOneOutdatedRustToolchainEnablesUpdateSelected() {
+    let model = MainWindowModel(userDefaults: UserDefaults(suiteName: UUID().uuidString)!)
+    let toolchain = ManagedPackage(manager: .rustup, identifier: "rustup:toolchain:stable-aarch64-apple-darwin",
+                                   installedVersion: "1.100.0", latestVersion: "1.100.1")
+    model.apply(snapshot: PackageHostSnapshot(inventory: PackageInventory(packages: [toolchain])))
+    model.selectSection(.outdated)
+    model.select(toolchain)
+    #expect(model.canUpdateSelectedOutdatedPackages)
+    #expect(model.selectedUpdatablePackages.map(\.id) == [toolchain.id])
+}
+
+@MainActor
 @Test func multipleOutdatedSelectionHidesPackageDetailAndTargetsSelectedPackages() {
     let model = MainWindowModel(userDefaults: UserDefaults(suiteName: UUID().uuidString)!)
     let git = ManagedPackage(manager: .homebrew, name: "git", installedVersion: "1", latestVersion: "2")
