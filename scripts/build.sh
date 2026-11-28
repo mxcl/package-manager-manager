@@ -2,14 +2,17 @@
 set -euo pipefail
 
 usage() {
-  echo 'Usage: scripts/build.sh [--install]'
+  echo 'Usage: scripts/build.sh [--install] [--run]'
 }
-case "${1:-}" in
-  -h|--help) usage; exit 0 ;;
-  ''|--install) ;;
-  *) usage >&2; exit 64 ;;
-esac
-[[ $# -le 1 ]] || { usage >&2; exit 64; }
+run=false
+for arg in "$@"; do
+  case "$arg" in
+    --install) ;; # Installation is the default.
+    --run) run=true ;;
+    -h|--help) usage; exit 0 ;;
+    *) usage >&2; exit 64 ;;
+  esac
+done
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 source "$root/scripts/build-app.bash"
@@ -37,10 +40,13 @@ kill_existing() {
 }
 
 final_app="${APP_PATH:-/Applications/$app_name.app}"
-if [[ "$final_app" == "/Applications/$app_name.app" ]]; then
+if $run || [[ "$final_app" == "/Applications/$app_name.app" ]]; then
   kill_existing
 fi
 mkdir -p "$(dirname "$final_app")"
 rm -rf "$final_app"
 mv "$app" "$final_app"
 printf 'Installed %s\n' "$final_app"
+if $run; then
+  open "$final_app"
+fi

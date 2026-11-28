@@ -29,8 +29,7 @@ fi
 PREFLIGHT
 
 # No notarization or publication: Apple account credentials are unnecessary.
-"$root/scripts/build.sh"
-open "$app"
+"$root/scripts/build.sh" --run --install
 /usr/bin/codesign --verify --deep --strict "$app"
 
 rsync -a --delete -e 'ssh -o BatchMode=yes -o ConnectTimeout=10' "$app/" "$remote_host:$remote_stage/"
