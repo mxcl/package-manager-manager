@@ -81,7 +81,6 @@ final class MainWindowController: NSViewController, NSToolbarDelegate {
             toolbar.displayMode = .iconOnly
             toolbar.allowsUserCustomization = false
             nativeToolbar = toolbar
-            view.window?.toolbar = toolbar
             view.window?.toolbarStyle = .unified
             refreshToolbar()
         }
@@ -124,7 +123,7 @@ final class MainWindowController: NSViewController, NSToolbarDelegate {
     }
     private func updateToolbarBackground() {
         guard isViewLoaded, let window = view.window else { return }
-        let transparent = !model.showsDashboard && !packageList.hasToolbarUnderlap
+        let transparent = model.showsDashboard || !packageList.hasToolbarUnderlap
         if window.titlebarAppearsTransparent != transparent {
             window.titlebarAppearsTransparent = transparent
         }
@@ -138,21 +137,23 @@ final class MainWindowController: NSViewController, NSToolbarDelegate {
             window.titleVisibility = model.showsDashboard ? .hidden : .visible
         }
         if packageListItem.isCollapsed != model.showsDashboard { packageListItem.isCollapsed = model.showsDashboard }
+        guard !model.showsDashboard else {
+            if view.window?.toolbar != nil { view.window?.toolbar = nil }
+            checkSpinner.stopAnimation(nil)
+            return
+        }
+        if view.window?.toolbar !== toolbar { view.window?.toolbar = toolbar }
         var desired: [NSToolbarItem.Identifier] = [.sidebarTrackingSeparator]
-        if !model.showsDashboard {
-            if model.displayedPackagesAreLoading { desired.append(packageList.loadingItem.itemIdentifier) }
-            if model.activeSidebarSection?.categoryIdentifier != nil { desired.append(packageList.optionsItem.itemIdentifier) }
-            desired.append(listSeparator.itemIdentifier)
-        }
+        if model.displayedPackagesAreLoading { desired.append(packageList.loadingItem.itemIdentifier) }
+        if model.activeSidebarSection?.categoryIdentifier != nil { desired.append(packageList.optionsItem.itemIdentifier) }
+        desired.append(listSeparator.itemIdentifier)
         desired.append(.flexibleSpace)
-        if !model.showsDashboard {
-            if model.showsUpdateAllOutdatedPackages {
-                if model.isCheckingAppsBeforeUpdate { desired.append(checkingItem.itemIdentifier) }
-                if !model.selectedPackageIDs.isEmpty { desired.append(selectedUpdateItem.itemIdentifier) }
-                desired.append(updateItem.itemIdentifier)
-            }
-            if browserLink != nil { desired.append(browserItem.itemIdentifier) }
+        if model.showsUpdateAllOutdatedPackages {
+            if model.isCheckingAppsBeforeUpdate { desired.append(checkingItem.itemIdentifier) }
+            if !model.selectedPackageIDs.isEmpty { desired.append(selectedUpdateItem.itemIdentifier) }
+            desired.append(updateItem.itemIdentifier)
         }
+        if browserLink != nil { desired.append(browserItem.itemIdentifier) }
         if showsAppUpdateButton { desired.append(appUpdateItem.itemIdentifier) }
         if toolbar.items.map(\.itemIdentifier) != desired {
             while !toolbar.items.isEmpty { toolbar.removeItem(at: toolbar.items.count - 1) }
@@ -284,6 +285,7 @@ struct MainWindowRootView: View {
             }
             .searchable(text: $model.searchText, placement: .sidebar, prompt: "Search")
             .toolbar(removing: .title)
+            .toolbarVisibility(model.showsDashboard ? .hidden : .automatic, for: .windowToolbar)
         }
     }
 

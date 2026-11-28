@@ -204,8 +204,11 @@ private func browserFixture(_ packages: [ManagedPackage]) -> MainWindowModel {
     #expect(window.titlebarAppearsTransparent)
     model.selectSection(.home)
     await Task.yield()
+    #expect(window.toolbar == nil)
+    #expect(window.titlebarAppearsTransparent)
     model.selectSection(.installed)
     await Task.yield()
+    #expect(window.toolbar?.items.contains(separator) == true)
     #expect(!separator.splitView.isSubviewCollapsed(separator.splitView.arrangedSubviews[1]))
 }
 
