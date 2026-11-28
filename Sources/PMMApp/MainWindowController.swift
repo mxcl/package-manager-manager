@@ -81,6 +81,7 @@ final class MainWindowController: NSViewController, NSToolbarDelegate {
             toolbar.displayMode = .iconOnly
             toolbar.allowsUserCustomization = false
             nativeToolbar = toolbar
+            view.window?.toolbar = toolbar
             view.window?.toolbarStyle = .unified
             refreshToolbar()
         }
@@ -133,16 +134,17 @@ final class MainWindowController: NSViewController, NSToolbarDelegate {
         guard usesNativeBrowser, let toolbar = nativeToolbar else { return }
         if let window = view.window {
             updateToolbarBackground()
+            window.titlebarSeparatorStyle = model.showsDashboard ? .none : .automatic
             window.title = model.showsDashboard ? "Package Manager Manager" : model.displayedSectionTitle
             window.titleVisibility = model.showsDashboard ? .hidden : .visible
         }
         if packageListItem.isCollapsed != model.showsDashboard { packageListItem.isCollapsed = model.showsDashboard }
         guard !model.showsDashboard else {
-            if view.window?.toolbar != nil { view.window?.toolbar = nil }
+            // Keep the unified titlebar geometry for the sidebar’s window controls.
+            while !toolbar.items.isEmpty { toolbar.removeItem(at: toolbar.items.count - 1) }
             checkSpinner.stopAnimation(nil)
             return
         }
-        if view.window?.toolbar !== toolbar { view.window?.toolbar = toolbar }
         var desired: [NSToolbarItem.Identifier] = [.sidebarTrackingSeparator]
         if model.displayedPackagesAreLoading { desired.append(packageList.loadingItem.itemIdentifier) }
         if model.activeSidebarSection?.categoryIdentifier != nil { desired.append(packageList.optionsItem.itemIdentifier) }

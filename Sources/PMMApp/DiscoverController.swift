@@ -63,6 +63,7 @@ final class DiscoverController: NSViewController, NSCollectionViewDataSource, NS
         collection.register(DiscoverHeading.self, forSupplementaryViewOfKind: NSCollectionView.elementKindSectionHeader, withIdentifier: Self.headerID)
         collection.setAccessibilityIdentifier("discover-feed")
         collection.setAccessibilityLabel("Discover")
+        scroll.automaticallyAdjustsContentInsets = false
         scroll.documentView = collection
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = false

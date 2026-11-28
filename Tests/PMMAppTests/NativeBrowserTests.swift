@@ -202,9 +202,20 @@ private func browserFixture(_ packages: [ManagedPackage]) -> MainWindowModel {
     #expect(!window.titlebarAppearsTransparent)
     scroll.contentView.scroll(to: NSPoint(x: 0, y: -scroll.contentInsets.top))
     #expect(window.titlebarAppearsTransparent)
+    let buttons = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap(window.standardWindowButton)
+    let buttonFrames = buttons.map { $0.convert($0.bounds, to: nil) }
     model.selectSection(.home)
     await Task.yield()
-    #expect(window.toolbar == nil)
+    window.layoutIfNeeded()
+    #expect(window.toolbar?.items.isEmpty == true)
+    #expect(buttons.map { $0.convert($0.bounds, to: nil) } == buttonFrames)
+    let feed = try #require(descendant(in: controller.view) { (collection: NSCollectionView) in
+        collection.accessibilityIdentifier() == "discover-feed"
+    })
+    let clip = try #require(feed.enclosingScrollView?.contentView)
+    var aboveHeading = clip.bounds
+    aboveHeading.origin.y = -100
+    #expect(clip.constrainBoundsRect(aboveHeading).minY == 0)
     #expect(window.titlebarAppearsTransparent)
     model.selectSection(.installed)
     await Task.yield()
