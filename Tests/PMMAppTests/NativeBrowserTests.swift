@@ -1,4 +1,5 @@
 import AppKit
+import WebKit
 import Foundation
 import PMMCore
 import Testing
@@ -154,6 +155,7 @@ private func browserFixture(_ packages: [ManagedPackage]) -> MainWindowModel {
         ManagedPackage(manager: .homebrew, name: "package-\($0)", installedVersion: "1", latestVersion: "2")
     })
     model.selectSection(.outdated)
+    model.select(try #require(model.displayedPackages.first))
     let controller = MainWindowController(model: model, usesNativeBrowser: true)
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 700),
                           styleMask: [.titled, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -169,11 +171,19 @@ private func browserFixture(_ packages: [ManagedPackage]) -> MainWindowModel {
     #expect(item.title == "Update All")
     #expect(item.view == nil)
 
-    func findTable(_ view: NSView) -> NSTableView? {
-        if let table = view as? NSTableView, table.accessibilityIdentifier() == "package-list" { return table }
-        return view.subviews.lazy.compactMap(findTable).first
+    func descendant<T: NSView>(in view: NSView, matching predicate: (T) -> Bool) -> T? {
+        if let match = view as? T, predicate(match) { return match }
+        for child in view.subviews {
+            if let match = descendant(in: child, matching: predicate) { return match }
+        }
+        return nil
     }
-    let table = try #require(findTable(controller.view))
+    let table = try #require(descendant(in: controller.view) { (table: NSTableView) in
+        table.accessibilityIdentifier() == "package-list"
+    })
+    let web = try #require(descendant(in: controller.view) { (_: WKWebView) in true })
+    #expect(web.convert(web.bounds, to: nil).maxY == controller.view.convert(controller.view.bounds, to: nil).maxY)
+    #expect(window.titlebarAppearsTransparent)
     let scroll = try #require(table.enclosingScrollView)
     #expect(scroll.convert(scroll.bounds, to: nil).maxY > window.contentLayoutRect.maxY)
     #expect(table.convert(table.rect(ofRow: 0), to: nil).maxY <= window.contentLayoutRect.maxY + 1)

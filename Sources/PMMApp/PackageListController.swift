@@ -97,6 +97,19 @@ final class PackageListController: NSViewController, NSTableViewDataSource, NSTa
             emptyState.topAnchor.constraint(equalTo: scroll.topAnchor, constant: 55),
             emptyState.widthAnchor.constraint(lessThanOrEqualTo: scroll.widthAnchor, constant: -24),
         ])
+        // The window toolbar floats over the detail panes. Back just the list title
+        // with its native material as rows scroll underneath.
+        let titleBackdrop = NSVisualEffectView()
+        titleBackdrop.material = .titlebar
+        titleBackdrop.blendingMode = .withinWindow
+        titleBackdrop.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(titleBackdrop)
+        NSLayoutConstraint.activate([
+            titleBackdrop.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            titleBackdrop.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            titleBackdrop.topAnchor.constraint(equalTo: view.topAnchor),
+            titleBackdrop.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+        ])
         observation = Publishers.MergeMany([
             uiChange(model.$packageListRevision), uiChange(model.$remoteHostStates),
             uiChange(model.$selectedSection), uiChange(model.$selectedRemoteHostID), uiChange(model.$selectedRemoteSection),

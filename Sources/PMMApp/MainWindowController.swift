@@ -110,6 +110,8 @@ final class MainWindowController: NSViewController, NSToolbarDelegate {
     private func refreshToolbar() {
         guard usesNativeBrowser, let toolbar = nativeToolbar else { return }
         if let window = view.window {
+            window.titlebarAppearsTransparent = !model.showsDashboard
+            window.titlebarSeparatorStyle = model.showsDashboard ? .automatic : .none
             window.title = model.showsDashboard ? "Package Manager Manager" : model.displayedSectionTitle
             window.titleVisibility = model.showsDashboard ? .hidden : .visible
         }
@@ -278,12 +280,14 @@ struct MainWindowRootView: View {
                     } else {
                         HStack(spacing: 0) {
                             MainWindowDossierView(model: model).frame(width: 252)
+                            Divider()
                             MainWindowLinksView(model: model).frame(minWidth: 350, maxWidth: .infinity)
                         }
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            .ignoresSafeArea(.container, edges: usesNativeBrowser ? .top : [])
         }
     }
 
