@@ -107,3 +107,27 @@ private func nativeDiscoverPage() throws -> DiscoverFeedPage {
     card.status("Loading Discover", loading: true, retry: nil)
     #expect(hosted.isHidden)
 }
+
+@Test @MainActor func nativeDiscoverReflowsAfterPackageColumnCollapses() async throws {
+    let page = try nativeDiscoverPage()
+    let store = DiscoverFeedStore(pageLoader: { _ in page })
+    await store.loadInitial()
+    let controller = DiscoverController(model: discoverModel(), store: store)
+    defer { controller.stop() }
+    controller.view.setFrameSize(NSSize(width: 875, height: 700))
+    let window = NSWindow(contentViewController: controller)
+    defer { window.orderOut(nil) }
+    for width: CGFloat in [875, 1128, 875, 1128] {
+        window.setContentSize(NSSize(width: width, height: 700))
+        window.orderFront(nil)
+        window.layoutIfNeeded()
+        controller.collection.layoutSubtreeIfNeeded()
+        let index = IndexPath(item: 0, section: 0)
+        let layout = try #require(controller.collection.collectionViewLayout)
+        let card = try #require(layout.layoutAttributesForItem(at: index))
+        let sponsor = try #require(layout.layoutAttributesForItem(at: IndexPath(item: 1, section: 0)))
+        #expect(card.frame.minY == sponsor.frame.minY)
+        #expect(card.frame.width == controller.scroll.contentSize.width - 56 - 334)
+        #expect(sponsor.frame.width == 310)
+    }
+}

@@ -24,7 +24,7 @@ struct NativeDiscover: NSViewControllerRepresentable {
 /// Neither command output nor selection changes rebuild the feed.
 @MainActor
 final class DiscoverController: NSViewController, NSCollectionViewDataSource, NSCollectionViewDelegateFlowLayout {
-    let collection = NSCollectionView()
+    let collection: NSCollectionView = DiscoverCollectionView()
     let scroll = NSScrollView()
     private let model: MainWindowModel
     private let store: DiscoverFeedStore
@@ -50,7 +50,7 @@ final class DiscoverController: NSViewController, NSCollectionViewDataSource, NS
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override func loadView() {
-        let layout = DiscoverFlowLayout()
+        let layout = NSCollectionViewFlowLayout()
         layout.minimumInteritemSpacing = 12
         layout.minimumLineSpacing = 12
         layout.sectionInset = NSEdgeInsets(top: 0, left: 28, bottom: 24, right: 28)
@@ -228,9 +228,12 @@ final class DiscoverController: NSViewController, NSCollectionViewDataSource, NS
     }
 }
 
-private final class DiscoverFlowLayout: NSCollectionViewFlowLayout {
-    override func shouldInvalidateLayout(forBoundsChange newBounds: NSRect) -> Bool {
-        newBounds.width != collectionView?.bounds.width
+private final class DiscoverCollectionView: NSCollectionView {
+    override func setFrameSize(_ newSize: NSSize) {
+        if newSize.width != frame.width {
+            collectionViewLayout?.invalidateLayout()
+        }
+        super.setFrameSize(newSize)
     }
 }
 
