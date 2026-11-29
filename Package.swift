@@ -1,7 +1,7 @@
 // swift-tools-version: 6.0
 import PackageDescription
 
-let appVersion = "0.30.0"
+let appVersion = "0.31.0"
 
 let package = Package(
     name: "PMM",
