@@ -5,7 +5,7 @@
 #   git-ssh: write
 #   gpg-signing: local-write
 # secrets:
-#   - APPLE_PASSWORD
+#   - keyring/apple-notarization/mxcl@me.com
 # ---
 if [[ -z ${BRU_RUN:-} ]] && command -v bru >/dev/null 2>&1; then
   exec bru run "$0" "$@"
@@ -223,7 +223,7 @@ fi
 
 APPLE_USERNAME=${APPLE_USERNAME:-mxcl@me.com}
 if [[ -z ${APPLE_PASSWORD:-} && -n ${BRU_RUN:-} ]]; then
-  APPLE_PASSWORD=$(bru secret APPLE_PASSWORD)
+  APPLE_PASSWORD=$(/opt/bru/bin/keyring get apple-notarization "$APPLE_USERNAME")
 fi
 : "${APPLE_PASSWORD:?set APPLE_PASSWORD or run with IrnBru}"
 if [[ -z "${APPLE_TEAM_ID:-}" && "$sign_identity" =~ \(([A-Z0-9]+)\)$ ]]; then
