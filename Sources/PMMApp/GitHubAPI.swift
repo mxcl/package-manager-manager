@@ -9,9 +9,14 @@ struct GitHubCLI {
     var runner: any CommandRunning = SystemCommandRunner()
     var now: () -> Date = Date.init
 
+    var isAvailable: Bool {
+        guard defaults.object(forKey: Self.enabledKey) as? Bool ?? true else { return false }
+        guard let retry = defaults.object(forKey: Self.retryKey) as? Date else { return true }
+        return retry <= now()
+    }
+
     func fetch(_ url: URL) -> Data? {
-        guard defaults.object(forKey: Self.enabledKey) as? Bool ?? true else { return nil }
-        if let retry = defaults.object(forKey: Self.retryKey) as? Date, retry > now() { return nil }
+        guard isAvailable else { return nil }
 
         var endpoint = url.path(percentEncoded: true)
         if let query = url.query(percentEncoded: true) { endpoint += "?" + query }
@@ -23,7 +28,7 @@ struct GitHubCLI {
                 inactivityTimeout: 15
             )
         )
-        if let result, result.status == 0 {
+        if let result, result.status == 0, result.stdout.utf8.count <= 10 * 1024 * 1024 {
             let data = Data(result.stdout.utf8)
             if let json = try? JSONSerialization.jsonObject(with: data),
                url.lastPathComponent == "releases" ? json is [Any] : json is [String: Any] {
@@ -62,7 +67,7 @@ class GitHubAPIProtocol: URLProtocol, @unchecked Sendable {
     override class func canInit(with request: URLRequest) -> Bool {
         guard request.httpMethod == "GET", let url = request.url,
               url.scheme == "https", url.host == "api.github.com" else { return false }
-        return url.path.hasPrefix("/repos/")
+        return url.path.hasPrefix("/repos/") && cli.isAvailable
     }
 
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
