@@ -20,7 +20,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var window: NSWindow?
     private lazy var appUpdater = AppUpdater(
         owner: "mxcl",
-        repo: "package-manager-manager"
+        repo: "package-manager-manager",
+        sessionConfiguration: GitHubAPIProtocol.updaterConfiguration
     )
     private lazy var appUpdateController = AppUpdateController(
         checkForUpdate: { [weak self] in

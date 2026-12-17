@@ -2,6 +2,7 @@ import PMMCore
 import SwiftUI
 
 struct NativeCaskSettingsView: View {
+    @AppStorage(GitHubCLI.enabledKey) private var useGitHubCLI = true
     @State private var enabled = false
     @State private var isLoading = true
     @State private var isSaving = false
@@ -21,10 +22,16 @@ struct NativeCaskSettingsView: View {
                 if isSaving { ProgressView("Saving…") }
                 if let error { Text(error).foregroundStyle(.red).textSelection(.enabled) }
             }
+            Section {
+                Toggle("Use GitHub CLI (gh) for GitHub API requests", isOn: $useGitHubCLI)
+                Text("PMM uses your gh login to check for updates. If gh fails, PMM makes anonymous requests for an hour before trying again.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
         }
         .formStyle(.grouped)
         .padding()
-        .frame(width: 470, height: 220)
+        .frame(width: 470, height: 370)
         .task {
             enabled = await Task.detached { store.load().nativeCaskManagementEnabled }.value
             isLoading = false
