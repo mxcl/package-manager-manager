@@ -156,7 +156,7 @@ public struct PackageScanner: @unchecked Sendable {
         // Both commands print name, version, then install path or available version.
         func rows(_ output: String) -> [[Substring]] {
             output.split(whereSeparator: \.isNewline).map {
-                $0.split(maxSplits: 2, whereSeparator: \.isWhitespace)
+                $0.split(whereSeparator: \.isWhitespace)
             }.filter { $0.count == 3 }
         }
 

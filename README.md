@@ -54,6 +54,7 @@ pkg⋅mgr² uses OpenSSH directly. Your keys, agent, host aliases, and
 pkg⋅mgr² currently inventories:
 
 - Homebrew formulae and casks
+- [IrnBru](https://mxcl.dev/irnbru/) packages via `bru`
 - tools and runtimes installed with `mise`
 - global npm, pnpm, and Bun packages
 - npx cache entries
@@ -84,7 +85,7 @@ See [what’s new in pnpm, Bun, pipx, Go, and pkgx support](https://mxcl.dev/pac
 
 ## Installing
 
-On your local Mac, install packages through Homebrew, npm, pnpm, Bun, pipx, Go,
+On your local Mac, install packages through Homebrew, IrnBru, npm, pnpm, Bun, pipx, Go,
 or pkgx from a package’s detail pane. The corresponding package manager must already
 be available. Remote hosts support updates and removals, but not new installs.
 
@@ -132,6 +133,7 @@ command to run.
 Supported update paths:
 
 - `brew upgrade`
+- `bru upgrade`
 - `bun update --global --latest`
 - `npm install --global package@latest`
 - `pnpm update --global --latest`
@@ -147,6 +149,7 @@ Supported update paths:
 Supported uninstall paths:
 
 - `brew uninstall`
+- `bru uninstall`
 - `bun remove --global`
 - `npm uninstall --global`
 - `pnpm remove --global`

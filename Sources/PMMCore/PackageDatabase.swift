@@ -80,8 +80,8 @@ public struct PackageDatabase: Sendable {
         catalogPackages(homebrewPrefix: nil)
     }
 
-    public func catalogPackages(homebrewPrefix: String?) -> [ManagedPackage] {
-        let packages = (
+    public func catalogPackages(homebrewPrefix: String?, irnBruAvailable: Bool = false) -> [ManagedPackage] {
+        var packages = (
             managedPackages(for: .cargoInstall, identifierPrefix: "cargo", metadata: crates) +
             managedPackages(for: .homebrew, identifierPrefix: "brew", metadata: formulas, homebrewPrefix: homebrewPrefix) +
             managedPackages(for: .homebrew, identifierPrefix: "brew:cask", metadata: casks, homebrewPrefix: homebrewPrefix, appNames: appCasks) +
@@ -92,6 +92,9 @@ public struct PackageDatabase: Sendable {
             managedPackages(for: .goInstall, identifierPrefix: "go", metadata: gos) +
             managedPackages(for: .pkgx, identifierPrefix: "pkgx", metadata: pkgxs)
         )
+        if irnBruAvailable {
+            packages += managedPackages(for: .irnbru, identifierPrefix: "bru", metadata: formulas, includePulseMetadata: false)
+        }
         return Dictionary(grouping: packages, by: \.id).compactMap { $0.value.first }
             .sorted {
                 if $0.manager != $1.manager { return $0.manager.rawValue < $1.manager.rawValue }

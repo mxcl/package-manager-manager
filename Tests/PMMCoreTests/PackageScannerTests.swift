@@ -1912,3 +1912,39 @@ func homebrewScannerReadsSelfUpdatedAppInsteadOfReceipt(autoUpdates: Bool) throw
     #expect(missing.installedVersion == receipt)
     #expect(missing.isOutdated)
 }
+
+@Test func irnBruKeepsTapNamesAndPartialUpdates() async throws {
+    let runner = RecordingRunner(responses: [
+        "/fake/bru list": CommandResult(stdout: """
+            jq                1.7   /opt/bru/pkg/jq/1.7
+            owner/tap/tool    1.0   /opt/bru/pkg/formula.owner.tap.tool/1.0
+            """, stderr: "", status: 0),
+        "/fake/bru outdated": CommandResult(stdout: "owner/tap/tool  1.0  2.0\n", stderr: "jq: offline", status: 1)
+    ])
+    let paths = ["bru": "/fake/bru"]
+    let scanner = PackageScanner(runner: runner, toolPaths: paths)
+    let metadata = PackageMetadata(summary: "JSON processor", category: nil, homepage: nil, version: "1.7")
+    let database = PackageDatabase(formulas: ["jq": metadata], casks: ["app": metadata])
+    let catalog = database.catalogPackages(homebrewPrefix: nil, irnBruAvailable: true)
+    let available = catalog.filter { $0.manager == .irnbru }
+    #expect(available.map(\.identifier) == ["bru:jq"])
+    for await result in scanner.results(for: [.irnbru], database: database, mode: .local) {
+        #expect(result.packages.first?.summary == "JSON processor")
+        #expect(result.packages.first?.applying(metadata: metadata).latestVersion == nil)
+        #expect(result.packages.last?.latestVersion == nil)
+    }
+    #expect(runner.calls.map(\.command) == ["/fake/bru list"])
+    try PackageInstaller(runner: runner, toolPaths: paths).install(try #require(available.first))
+    for await result in scanner.results(for: [.irnbru], database: database, mode: .fresh) {
+        #expect(result.errors == ["bru outdated: jq: offline"])
+        let tool = try #require(result.packages.last)
+        #expect(tool.identifier == "bru:owner/tap/tool")
+        #expect(tool.latestVersion == "2.0")
+        try PackageUpdater(runner: runner, toolPaths: paths).update(tool)
+        try PackageUninstaller(runner: runner, toolPaths: paths).uninstall(tool)
+    }
+    #expect(runner.calls.map(\.command).dropFirst() == [
+        "/fake/bru install jq", "/fake/bru list", "/fake/bru outdated",
+        "/fake/bru upgrade owner/tap/tool", "/fake/bru uninstall owner/tap/tool"
+    ])
+}

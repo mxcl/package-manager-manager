@@ -483,3 +483,11 @@ func menuBarRefreshesLegacySparkleInventory(hasDownload: Bool) {
         catalogPackages: [ManagedPackage(manager: .homebrew, name: "git", installedVersion: nil, latestVersion: "1")])
     #expect(menuBarShouldRefreshOnLaunch(snapshot: snapshot, now: now) == !hasDownload)
 }
+
+@Test func irnBruInstallResolvesUncataloguedTap() {
+    let snapshot = PackageHostSnapshot()
+    let package = menuBarCommandPackage(id: "bru:owner/tap/tool:", kind: .install, snapshot: snapshot)
+    #expect(package?.manager == .irnbru)
+    #expect(package?.packageToken == "owner/tap/tool")
+    #expect(menuBarCommandPackage(id: "bru:--help:", kind: .install, snapshot: snapshot) == nil)
+}

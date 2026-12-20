@@ -168,7 +168,7 @@ final class MenuBarAppDelegate: NSObject, NSApplicationDelegate {
             let bootstrapDatabase = await bootstrapDatabaseTask.value
             let catalogPackages = await runBlocking(qos: .utility) {
                 let scanner = PackageScanner()
-                return bootstrapDatabase.catalogPackages(homebrewPrefix: scanner.homebrewPrefix())
+                return bootstrapDatabase.catalogPackages(homebrewPrefix: scanner.homebrewPrefix(), irnBruAvailable: firstExecutable(named: "bru") != nil)
             }
             guard !Task.isCancelled else { return }
             self.snapshot.catalogPackages = catalogPackages
@@ -223,7 +223,7 @@ final class MenuBarAppDelegate: NSObject, NSApplicationDelegate {
                     packages.map { package in
                         package.applying(metadata: database.metadata(for: package.manager, name: package.packageToken))
                     },
-                    database.catalogPackages(homebrewPrefix: scanner.homebrewPrefix())
+                    database.catalogPackages(homebrewPrefix: scanner.homebrewPrefix(), irnBruAvailable: firstExecutable(named: "bru") != nil)
                 )
             }
             guard !Task.isCancelled else { return }
@@ -305,7 +305,9 @@ final class MenuBarAppDelegate: NSObject, NSApplicationDelegate {
     ) {
         errorsByManager[result.manager] = result.errors
         let errors = Self.scanErrors(errorsByManager)
-        if preserveExistingOnError, !result.errors.isEmpty {
+        // bru outdated can fail for individual packages while returning a complete inventory.
+        let partialUpdates = result.manager == .irnbru && !result.packages.isEmpty
+        if preserveExistingOnError, !result.errors.isEmpty, !partialUpdates {
             snapshot.inventory = PackageInventory(
                 generatedAt: generatedAt,
                 packages: snapshot.inventory?.packages ?? [],
@@ -427,7 +429,7 @@ final class MenuBarAppDelegate: NSObject, NSApplicationDelegate {
         let errors = [errorMessage].compactMap { $0 } + inventory.errors
         return PackageHostSnapshot(
             inventory: PackageInventory(packages: inventory.packages, errors: errors),
-            catalogPackages: database.catalogPackages(homebrewPrefix: scanner.homebrewPrefix()),
+            catalogPackages: database.catalogPackages(homebrewPrefix: scanner.homebrewPrefix(), irnBruAvailable: firstExecutable(named: "bru") != nil),
             isRefreshing: false,
             loadingManagers: [],
             runningAction: nil,

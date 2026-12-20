@@ -940,6 +940,7 @@ func selectingOneOutdatedRustupPackageEnablesUpdateSelected(identifier: String) 
         package(.cargoInstall, "ripgrep"),
         package(.rustup, "rustup"),
         package(.homebrew, "git"),
+        package(.irnbru, "git"),
         package(.skills, "example"),
         ManagedPackage(
             manager: .homebrew,
@@ -966,6 +967,7 @@ func selectingOneOutdatedRustupPackageEnablesUpdateSelected(identifier: String) 
     #expect(MainWindowSection.managerSections.map(\.title) == ["Apps", "Go", "Homebrew", "IrnBru", "JavaScript", "pkgx", "Python", "Rust", "Skills"])
     #expect(index.packagesBySection[.rust]?.map(\.displayName) == ["ripgrep", "rustup"])
     #expect(index.packagesBySection[.homebrew]?.map(\.displayName) == ["git", "visual-studio-code"])
+    #expect(index.packagesBySection[.irnbru]?.map(\.displayName) == ["git"])
     #expect(index.packagesBySection[.apps]?.map(\.displayName) == ["Fork", "visual-studio-code"])
     #expect(index.packagesBySection[.javascript]?.map(\.displayName) == ["acorn", "alpha", "beta", "zeta"])
     #expect(index.packagesBySection[.python]?.map(\.displayName) == ["python", "ruff"])

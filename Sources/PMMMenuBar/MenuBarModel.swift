@@ -123,6 +123,10 @@ func menuBarCommandPackage(id: String, kind: PackageHostActionKind, snapshot: Pa
         let package: ManagedPackage
         if let catalogPackage {
             package = catalogPackage
+        } else if id.hasPrefix("bru:") {
+            let token = id.dropFirst(4).prefix { $0 != ":" }
+            guard !token.isEmpty, !token.hasPrefix("-") else { return nil }
+            package = ManagedPackage(manager: .irnbru, identifier: "bru:\(token)", installedVersion: nil, latestVersion: nil)
         } else if id.hasPrefix("pipx:") {
             let trimmed = id.trimmingPrefix("pipx:")
             let token = String(trimmed.split(separator: ":").first ?? trimmed)

@@ -413,7 +413,8 @@ public struct ManagedPackage: Codable, Equatable, Identifiable, Sendable {
             displayName: metadata.displayName ?? displayName,
             installedVersion: installedVersion,
             installedVersions: installedVersions,
-            latestVersion: nativeCaskInstallation != nil ? latestVersion : latestVersion ?? metadata.version,
+            // IrnBru revisions can differ from upstream Homebrew versions.
+            latestVersion: nativeCaskInstallation != nil || manager == .irnbru ? latestVersion : latestVersion ?? metadata.version,
             summary: metadata.summary ?? summary,
             category: metadata.category ?? category,
             homepage: metadata.homepage ?? homepage,
