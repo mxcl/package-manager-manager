@@ -91,7 +91,7 @@ enum MainWindowSection: Hashable, Identifiable, Sendable {
         case .newUpdated: "sparkles"
         case .rust: "hammer"
         case .homebrew: "mug"
-        case .irnbru: "mug.fill"
+        case .irnbru: "lock.rectangle"
         case .apps: "macwindow"
         case .javascript: "curlybraces"
         case .python: "arrow.forward.to.line"
@@ -107,6 +107,7 @@ enum MainWindowSection: Hashable, Identifiable, Sendable {
         switch self {
         case .rust: "EcosystemRust"
         case .homebrew: "EcosystemHomebrew"
+        case .irnbru: "EcosystemIrnBru"
         case .javascript: "EcosystemJavaScript"
         case .python: "EcosystemPython"
         case .go: "EcosystemGo"

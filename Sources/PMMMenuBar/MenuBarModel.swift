@@ -81,7 +81,7 @@ func menuBarEcosystemIcon(for package: ManagedPackage) -> MenuBarEcosystemIcon {
     case .apk, .apt, .dnf, .zypper:
         return .system(name: "shippingbox")
     case .irnbru:
-        return .system(name: "mug.fill")
+        return .asset(name: "EcosystemIrnBru", fallbackSystemName: "lock.rectangle")
     case .homebrew:
         return .asset(name: "EcosystemHomebrew", fallbackSystemName: "mug")
     case .npm, .npx, .pnpm, .bun:

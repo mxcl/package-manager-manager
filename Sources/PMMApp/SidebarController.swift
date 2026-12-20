@@ -191,10 +191,28 @@ private final class NativeSidebarCell: NSTableCellView {
     private let indent = NSView()
 
     override var backgroundStyle: NSView.BackgroundStyle {
-        didSet {
-            count.cell?.backgroundStyle = backgroundStyle
-            count.textColor = backgroundStyle == .emphasized ? .labelColor : .secondaryLabelColor
-        }
+        didSet { updateColors() }
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateColors()
+    }
+
+    private var isGroup = false
+
+    private func updateColors() {
+        let selected = backgroundStyle == .emphasized
+        // The dark appearance uses a pale peach accent. AppKit forces white on emphasized cells.
+        let darkInk = selected && effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let style: NSView.BackgroundStyle = darkInk ? .normal : backgroundStyle
+        title.cell?.backgroundStyle = style
+        count.cell?.backgroundStyle = style
+        icon.cell?.backgroundStyle = style
+        let ink: NSColor = darkInk ? .black : .labelColor
+        title.textColor = isGroup ? .secondaryLabelColor : ink
+        icon.contentTintColor = ink
+        count.textColor = selected ? ink : .secondaryLabelColor
     }
 
     override init(frame frameRect: NSRect) {
@@ -233,13 +251,13 @@ private final class NativeSidebarCell: NSTableCellView {
     func configure(_ entry: SidebarEntry) {
         title.stringValue = entry.title
         title.font = .systemFont(ofSize: entry.selection == nil ? 11 : 13, weight: entry.selection == nil ? .semibold : .regular)
-        title.textColor = entry.selection == nil ? .secondaryLabelColor : .labelColor
+        isGroup = entry.selection == nil
         switch entry.selection {
         case .local(let section): icon.image = nativeSidebarImage(section)
         case .remote(_, let section): icon.image = NSImage(systemSymbolName: section.systemImage, accessibilityDescription: nil)
         case nil: icon.image = entry.error == nil ? nil : NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: "Connection error")
         }
-        icon.contentTintColor = .labelColor
+        updateColors()
         icon.isHidden = icon.image == nil
         indent.isHidden = !entry.indented
         globe.isHidden = !entry.isRemoteHost

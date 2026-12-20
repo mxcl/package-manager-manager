@@ -246,6 +246,13 @@ private func browserFixture(_ packages: [ManagedPackage]) -> MainWindowModel {
     row.isEmphasized = true
     window.display()
     #expect(row.interiorBackgroundStyle == .emphasized)
+    window.appearance = NSAppearance(named: .darkAqua)
+    window.display()
+    #expect(count.textColor == .black)
+    #expect(cell.textField?.textColor == .black)
+    #expect(cell.imageView?.contentTintColor == .black)
+    window.appearance = NSAppearance(named: .aqua)
+    window.display()
     #expect(count.cell?.backgroundStyle == .emphasized)
     #expect(count.textColor == .labelColor)
     outline.deselectAll(nil)
