@@ -145,6 +145,53 @@ public struct PackageScanner: @unchecked Sendable {
         }
     }
 
+    private func scanIrnBru(database: PackageDatabase, mode: PackageScanMode, warn: (String) -> Void) throws -> [ManagedPackage] {
+        guard let bru = executable(named: "bru") else { return [] }
+        let installed = try runner.run(bru, ["list"])
+        guard installed.status == 0 else {
+            warn("bru list: " + installed.stderr)
+            return []
+        }
+
+        // Both commands print name, version, then install path or available version.
+        func rows(_ output: String) -> [[Substring]] {
+            output.split(whereSeparator: \.isNewline).map {
+                $0.split(maxSplits: 2, whereSeparator: \.isWhitespace)
+            }.filter { $0.count == 3 }
+        }
+
+        var updates: [String: String] = [:]
+        if mode.isFresh && !installed.stdout.isEmpty {
+            do {
+                let result = try runner.run(bru, ["outdated"])
+                // A failed lookup for one formula still leaves valid updates on stdout.
+                if result.status != 0 { warn("bru outdated: " + result.stderr) }
+                for row in rows(result.stdout) { updates[String(row[0])] = String(row[2]) }
+            } catch {
+                warn(error.localizedDescription)
+            }
+        }
+
+        return rows(installed.stdout).map { row in
+            let name = String(row[0])
+            let metadata = database.metadata(for: .irnbru, name: name)
+            let location = String(row[2])
+            let bin = URL(fileURLWithPath: location).appendingPathComponent("bin")
+            let binaries = (try? fileManager.contentsOfDirectory(at: bin, includingPropertiesForKeys: nil))?
+                .filter { fileManager.isExecutableFile(atPath: $0.path) }
+                .sorted { $0.path < $1.path } ?? []
+            return ManagedPackage(
+                manager: .irnbru, identifier: "bru:\(name)", displayName: name,
+                installedVersion: String(row[1]), latestVersion: updates[name],
+                summary: metadata?.summary, category: metadata?.category,
+                homepage: metadata?.homepage, docs: metadata?.docs, repo: metadata?.repo,
+                lastUpdatedAt: metadata?.lastUpdatedAt, pulseKind: metadata?.pulseKind,
+                installLocation: location, binaryPath: binaries.first?.path,
+                executableNames: binaries.map(\.lastPathComponent)
+            )
+        }
+    }
+
     public func scanHomebrew(database: PackageDatabase) throws -> [ManagedPackage] {
         try scanHomebrew(database: database, mode: .fresh)
     }
@@ -1904,6 +1951,7 @@ public struct PackageScanner: @unchecked Sendable {
                     case .macApp: packages = []
                     case .rustup:
                         packages = try scanRustup(database: database, mode: mode) { warnings.append($0) }
+                    case .irnbru: packages = try scanIrnBru(database: database, mode: mode) { warnings.append($0) }
                     case .homebrew: packages = try scanHomebrew(database: database, mode: mode)
                     case .mise: packages = try scanMise(database: database, mode: mode)
                     case .bun: packages = try scanBun(database: database, mode: mode)

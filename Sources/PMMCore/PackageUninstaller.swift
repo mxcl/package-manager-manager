@@ -32,6 +32,8 @@ public struct PackageUninstaller: Sendable {
             try run("cargo", ["uninstall", package.packageToken, "--color", "always"], onProgress: onProgress)
         case .apk, .apt, .dnf, .zypper, .macApp, .rustup, .mise:
             throw PackageUninstallError.unsupportedManager(package.manager)
+        case .irnbru:
+            try run("bru", ["uninstall", package.packageToken], onProgress: onProgress)
         case .homebrew:
             let arguments = package.identifier.hasPrefix("brew:cask:")
                 ? ["uninstall", "--cask", package.packageToken]
@@ -68,7 +70,7 @@ public struct PackageUninstaller: Sendable {
 
     public static func supports(_ package: ManagedPackage) -> Bool {
         switch package.manager {
-        case .apk, .apt, .cargoInstall, .dnf, .zypper, .homebrew, .npm, .npx, .pnpm, .bun, .pipx, .uv, .uvx, .goInstall, .pkgx:
+        case .apk, .apt, .cargoInstall, .dnf, .zypper, .homebrew, .irnbru, .npm, .npx, .pnpm, .bun, .pipx, .uv, .uvx, .goInstall, .pkgx:
             package.installedVersion != nil
         case .skills:
             package.installedVersion != nil && package.identifier.hasPrefix("skills:global:")

@@ -63,6 +63,8 @@ public struct PackageUpdater: Sendable {
                 throw PackageUpdateError.missingExecutable("mas")
             }
             try runAsAdministrator(mas, ["upgrade", id], onProgress: onProgress)
+        case .irnbru:
+            try run("bru", ["upgrade", package.packageToken], onProgress: onProgress)
         case .homebrew:
             let arguments = package.identifier.hasPrefix("brew:cask:")
                 ? ["upgrade", "--cask", package.packageToken]
@@ -148,7 +150,7 @@ public struct PackageUpdater: Sendable {
 
     public static func supports(_ package: ManagedPackage) -> Bool {
         switch package.manager {
-        case .apk, .apt, .cargoInstall, .dnf, .zypper, .homebrew, .npm, .npx, .pnpm, .bun, .pipx, .uv, .goInstall, .pkgx: package.isOutdated
+        case .apk, .apt, .cargoInstall, .dnf, .zypper, .homebrew, .irnbru, .npm, .npx, .pnpm, .bun, .pipx, .uv, .goInstall, .pkgx: package.isOutdated
         case .macApp: package.isOutdated && package.appStoreID != nil
         case .mise: package.identifier == "mise:mise" && package.isOutdated
         case .rustup: package.isOutdated && rustupUpdateArguments(package) != nil

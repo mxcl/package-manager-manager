@@ -963,7 +963,7 @@ func selectingOneOutdatedRustupPackageEnablesUpdateSelected(identifier: String) 
     ]
     let index = PackageIndex(packages: packages, catalogPackages: [], newUpdatedLastClickedAt: nil)
 
-    #expect(MainWindowSection.managerSections.map(\.title) == ["Apps", "Go", "Homebrew", "JavaScript", "pkgx", "Python", "Rust", "Skills"])
+    #expect(MainWindowSection.managerSections.map(\.title) == ["Apps", "Go", "Homebrew", "IrnBru", "JavaScript", "pkgx", "Python", "Rust", "Skills"])
     #expect(index.packagesBySection[.rust]?.map(\.displayName) == ["ripgrep", "rustup"])
     #expect(index.packagesBySection[.homebrew]?.map(\.displayName) == ["git", "visual-studio-code"])
     #expect(index.packagesBySection[.apps]?.map(\.displayName) == ["Fork", "visual-studio-code"])

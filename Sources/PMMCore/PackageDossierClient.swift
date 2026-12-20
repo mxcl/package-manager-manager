@@ -132,7 +132,7 @@ public struct PackageDossierClient: Sendable {
 
     private static func provider(for package: ManagedPackage) -> String? {
         switch package.manager {
-        case .homebrew:
+        case .homebrew, .irnbru:
             "brew"
         case .npm, .npx, .pnpm, .bun:
             "npm"

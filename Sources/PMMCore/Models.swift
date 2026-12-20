@@ -10,6 +10,7 @@ public enum PackageManagerKind: String, Codable, CaseIterable, Sendable {
     case macApp = "mac-app"
     case rustup
     case homebrew
+    case irnbru
     case mise
     case npm
     case npx
@@ -41,6 +42,7 @@ public enum PackageManagerKind: String, Codable, CaseIterable, Sendable {
         case .macApp: "App"
         case .rustup: "rustup"
         case .homebrew: "Homebrew"
+        case .irnbru: "IrnBru"
         case .mise: "mise"
         case .npm: "npm"
         case .npx: "npx"

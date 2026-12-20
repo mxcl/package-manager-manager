@@ -109,6 +109,8 @@ public struct PackageDatabase: Sendable {
             return nil
         case .goInstall:
             return gos[name]
+        case .irnbru:
+            return formulas[name]
         case .homebrew:
             return formulas[name] ?? casks[name]
         case .npm, .npx, .pnpm, .bun:

@@ -15,6 +15,8 @@ public struct PackageInstaller: Sendable {
     public func install(_ package: ManagedPackage, onProgress: (@Sendable (PackageCommandProgress) -> Void)? = nil) throws {
         guard package.installedVersion == nil else { return }
         switch package.manager {
+        case .irnbru:
+            try run("bru", ["install", package.packageToken], onProgress: onProgress)
         case .homebrew:
             let arguments = package.identifier.hasPrefix("brew:cask:")
                 ? ["install", "--cask", package.packageToken]
@@ -38,7 +40,7 @@ public struct PackageInstaller: Sendable {
     }
 
     public static func supports(_ package: ManagedPackage) -> Bool {
-        package.installedVersion == nil && [.homebrew, .npm, .pnpm, .bun, .pipx, .goInstall, .pkgx].contains(package.manager)
+        package.installedVersion == nil && [.homebrew, .irnbru, .npm, .pnpm, .bun, .pipx, .goInstall, .pkgx].contains(package.manager)
     }
 
     private func run(

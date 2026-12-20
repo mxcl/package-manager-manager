@@ -2,7 +2,7 @@ import Foundation
 import PMMCore
 
 let menuBarRefreshInterval: TimeInterval = 55 * 60
-let menuBarFreshnessManagers: Set<PackageManagerKind> = [.rustup, .mise, .npm, .npx, .pnpm, .bun, .uv, .pipx, .goInstall, .pkgx]
+let menuBarFreshnessManagers: Set<PackageManagerKind> = [.irnbru, .rustup, .mise, .npm, .npx, .pnpm, .bun, .uv, .pipx, .goInstall, .pkgx]
 
 struct MenuBarPackageRow: Equatable {
     let ecosystemTitle: String
@@ -80,6 +80,8 @@ func menuBarEcosystemIcon(for package: ManagedPackage) -> MenuBarEcosystemIcon {
     switch package.manager {
     case .apk, .apt, .dnf, .zypper:
         return .system(name: "shippingbox")
+    case .irnbru:
+        return .system(name: "mug.fill")
     case .homebrew:
         return .asset(name: "EcosystemHomebrew", fallbackSystemName: "mug")
     case .npm, .npx, .pnpm, .bun:

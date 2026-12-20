@@ -11,6 +11,7 @@ enum MainWindowSection: Hashable, Identifiable, Sendable {
     case newUpdated
     case rust
     case homebrew
+    case irnbru
     case apps
     case javascript
     case python
@@ -29,6 +30,7 @@ enum MainWindowSection: Hashable, Identifiable, Sendable {
         case .newUpdated: "newUpdated"
         case .rust: "rust"
         case .homebrew: "homebrew"
+        case .irnbru: "irnbru"
         case .apps: "apps"
         case .javascript: "javascript"
         case .python: "python"
@@ -41,7 +43,7 @@ enum MainWindowSection: Hashable, Identifiable, Sendable {
     }
 
     static let librarySections: [MainWindowSection] = [.home, .installed, .outdated]
-    static let managerSections: [MainWindowSection] = [.rust, .homebrew, .apps, .javascript, .python, .go, .pkgx, .skills]
+    static let managerSections: [MainWindowSection] = [.rust, .homebrew, .irnbru, .apps, .javascript, .python, .go, .pkgx, .skills]
         .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     static let categoryShortcutSections: [MainWindowSection] = [.newUpdated]
 
@@ -68,6 +70,7 @@ enum MainWindowSection: Hashable, Identifiable, Sendable {
         case .newUpdated: "New"
         case .rust: "Rust"
         case .homebrew: "Homebrew"
+        case .irnbru: "IrnBru"
         case .apps: "Apps"
         case .javascript: "JavaScript"
         case .python: "Python"
@@ -88,6 +91,7 @@ enum MainWindowSection: Hashable, Identifiable, Sendable {
         case .newUpdated: "sparkles"
         case .rust: "hammer"
         case .homebrew: "mug"
+        case .irnbru: "mug.fill"
         case .apps: "macwindow"
         case .javascript: "curlybraces"
         case .python: "arrow.forward.to.line"
@@ -123,6 +127,7 @@ enum MainWindowSection: Hashable, Identifiable, Sendable {
         switch self {
         case .rust: [.cargoInstall, .rustup, .mise]
         case .homebrew: [.homebrew]
+        case .irnbru: [.irnbru]
         case .apps: [.homebrew, .macApp]
         case .javascript: [.npm, .npx, .pnpm, .bun, .mise]
         case .python: [.uv, .uvx, .pipx, .mise]
@@ -239,6 +244,9 @@ struct MainWindowPackageURLRequest: Equatable {
         if identifier.hasPrefix("brew:cask:") {
             manager = .homebrew
             name = "cask/" + String(identifier.trimmingPrefix("brew:cask:"))
+        } else if identifier.hasPrefix("bru:") {
+            manager = .irnbru
+            name = String(identifier.trimmingPrefix("bru:"))
         } else if identifier.hasPrefix("brew:") {
             manager = .homebrew
             name = String(identifier.trimmingPrefix("brew:"))
@@ -298,6 +306,9 @@ struct MainWindowPackageURLRequest: Equatable {
         guard !name.isEmpty else { return nil }
 
         switch host {
+        case "bru", "irnbru":
+            manager = .irnbru
+            identifier = "bru:\(name)"
         case "brew", "homebrew":
             manager = .homebrew
             if name.hasPrefix("cask/") {
@@ -358,6 +369,7 @@ struct MainWindowPackageURLRequest: Equatable {
         case .apk, .apt, .dnf, .zypper: .installed
         case .macApp: .apps
         case .homebrew: .homebrew
+        case .irnbru: .irnbru
         case .npm, .npx, .pnpm, .bun: .javascript
         case .mise: .installed
         case .skills: .skills
@@ -437,7 +449,7 @@ func mainWindowRegistryURLString(for package: ManagedPackage) -> String? {
         return "https://formulae.brew.sh/cask/\(identifier.trimmingPrefix("brew:cask:"))"
     }
     switch package.manager {
-    case .homebrew:
+    case .homebrew, .irnbru:
         let kind = package.identifier.hasPrefix("brew:cask:") ? "cask" : "formula"
         return "https://formulae.brew.sh/\(kind)/\(package.packageToken)"
     case .npm, .npx, .pnpm, .bun:
@@ -1791,6 +1803,12 @@ final class MainWindowModel: NSObject, ObservableObject {
             ?? packageIndex.packagesBySection.values.lazy.flatMap({ $0 }).first(where: request.matches) {
             return match
         }
+        if request.manager == .irnbru {
+            return ManagedPackage(
+                manager: .irnbru, identifier: request.identifier, displayName: request.name,
+                installedVersion: nil, latestVersion: nil, summary: nil, category: nil
+            )
+        }
         if request.manager == .pipx {
             return ManagedPackage(
                 manager: .pipx,
@@ -2147,6 +2165,7 @@ struct PackageIndex: Sendable {
             .outdated: packages.filter(\.isOutdated).sorted(by: Self.mostOutdatedFirst),
             .newUpdated: newUpdated,
             .rust: packages.filter { mainWindowManagerSection(for: $0) == .rust }.sorted(by: Self.alphabetical),
+            .irnbru: packages.filter { $0.manager == .irnbru }.sorted(by: Self.alphabetical),
             .homebrew: packages.filter { $0.manager == .homebrew }.sorted(by: Self.alphabetical),
             .apps: (catalogApps + unmatchedApps).sorted(by: Self.alphabetical),
             .javascript: packages.filter { mainWindowManagerSection(for: $0) == .javascript }.sorted(by: Self.alphabetical),
@@ -2251,6 +2270,7 @@ func mainWindowSetupSection(_ manager: PackageManagerKind) -> MainWindowSection?
     case .cargoInstall, .rustup: .rust
     case .apk, .apt, .dnf, .zypper: .installed
     case .homebrew: .homebrew
+    case .irnbru: .irnbru
     case .npm, .npx, .pnpm, .bun: .javascript
     case .skills: .skills
     case .uv, .uvx, .pipx: .python
@@ -2269,6 +2289,7 @@ func mainWindowManagerSection(for package: ManagedPackage) -> MainWindowSection 
     case .apk, .apt, .dnf, .zypper: return .installed
     case .macApp: return .apps
     case .homebrew: return .homebrew
+    case .irnbru: return .irnbru
     case .npm, .npx, .pnpm, .bun: return .javascript
     case .skills: return .skills
     case .uv, .uvx, .pipx: return .python

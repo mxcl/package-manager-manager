@@ -273,6 +273,6 @@ public func firstExecutable(named name: String) -> String? {
     let pathParts = commandPath(inherited: ProcessInfo.processInfo.environment["PATH"])
         .split(separator: ":")
         .map(String.init)
-    let candidates = pathParts.map { "\($0)/\(name)" }
+    let candidates = (pathParts + (name == "bru" ? ["/opt/bru/bin"] : [])).map { "\($0)/\(name)" }
     return candidates.first { FileManager.default.isExecutableFile(atPath: $0) }
 }
