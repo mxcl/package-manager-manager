@@ -534,3 +534,21 @@ private final class RecordingRemoteRunner: CommandRunning, @unchecked Sendable {
         return result
     }
 }
+
+@Test func linuxNpmUsesActiveCLIOverGlobalCopy() throws {
+    let response = try #require(RemoteSSHClient.parseLinuxInventory(#"""
+    __PMM_LINUX_V1__
+    __PMM_PROFILE__
+    Debian GNU/Linux 13	x86_64	1	apt
+    __PMM_NPM_VERSION__
+    12.2.3
+    __PMM_NPM_INSTALLED__
+    {"dependencies":{"npm":{"version":"11.21.3"}}}
+    __PMM_NPM_OUTDATED__
+    {"npm":{"latest":"12.2.3"}}
+    __PMM_END__
+    """#))
+    let npm = try #require(response.inventory.packages.first { $0.identifier == "npm:npm" })
+    #expect(npm.installedVersion == "12.2.3")
+    #expect(!npm.isOutdated)
+}

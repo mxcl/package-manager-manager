@@ -1948,3 +1948,28 @@ func homebrewScannerReadsSelfUpdatedAppInsteadOfReceipt(autoUpdates: Bool) throw
         "/fake/bru upgrade owner/tap/tool", "/fake/bru uninstall owner/tap/tool"
     ])
 }
+
+@Test(arguments: ["12.2.3", "12.3.0", "12.1.0", "invalid", ""])
+func npmScannerUsesActiveCLIOnlyForNpmItself(active: String) throws {
+    let runner = RecordingRunner(responses: [
+        "/fake/npm --version": CommandResult(stdout: active + "\n", stderr: "", status: active.isEmpty ? 1 : 0),
+        "/fake/npm ls -g --depth=0 --json": CommandResult(stdout: #"{"dependencies":{"npm":{"version":"11.21.3"},"typescript":{"version":"7.0.2"}}}"#, stderr: "", status: 0),
+        "/fake/npm outdated -g --json": CommandResult(stdout: #"{"npm":{"current":"11.21.3","latest":"12.2.3"},"typescript":{"latest":"7.1.2"}}"#, stderr: "", status: 1),
+    ])
+    let scanner = PackageScanner(runner: runner, toolPaths: ["npm": "/fake/npm"])
+    let packages = try scanner.scanNPM(database: PackageDatabase())
+    let npm = try #require(packages.first { $0.identifier == "npm:npm" })
+    #expect(npm.installedVersion == (active.hasPrefix("12.") ? active : "11.21.3"))
+    #expect(npm.isOutdated == (active != "12.2.3" && active != "12.3.0"))
+    #expect(npm.binaryPath == "/fake/npm")
+    #expect(runner.calls.filter { $0.command == "/fake/npm --version" }.count == 1)
+    let typescript = try #require(packages.first { $0.identifier == "npm:typescript" })
+    #expect(typescript.installedVersion == "7.0.2")
+    #expect(typescript.isOutdated)
+}
+
+@Test func olderCatalogCannotPutCurrentNpmBackInOutdated() {
+    let npm = ManagedPackage(manager: .npm, name: "npm", installedVersion: "12.2.3", latestVersion: nil)
+    let stale = PackageMetadata(summary: nil, category: nil, homepage: nil, version: "11.21.3")
+    #expect(!npm.applying(metadata: stale).isOutdated)
+}

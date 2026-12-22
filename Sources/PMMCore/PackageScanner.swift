@@ -279,6 +279,15 @@ public struct PackageScanner: @unchecked Sendable {
         )
     }
 
+    // A shim (e.g. IrnBru) can run a different npm than the copy in the global tree.
+    // Only npm itself reports the version of the CLI used for package actions.
+    static func npmInstalledVersion(name: String, listed: String?, cli: @autoclosure () -> String?) -> String? {
+        guard name == "npm", let active = cli(),
+              active.range(of: #"^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.+-]+)?$"#, options: .regularExpression) != nil
+        else { return listed }
+        return active
+    }
+
     private func scanNPM(database: PackageDatabase, mode: PackageScanMode) throws -> [ManagedPackage] {
         guard let npm = executable(named: "npm") else { return [] }
         let root = successfulLine(npm, ["root", "-g"])
@@ -291,7 +300,8 @@ public struct PackageScanner: @unchecked Sendable {
 
         return dependencies.compactMap { name, raw in
             guard let body = raw as? [String: Any] else { return nil }
-            let version = body["version"] as? String
+            let version = Self.npmInstalledVersion(name: name, listed: body["version"] as? String,
+                cli: successfulLine(npm, ["--version"]))
             let curation = database.metadata(for: .npm, name: name)
             let installLocation = root.map { "\($0)/\(name)" }
             let package = installLocation.flatMap { readPackageJSON(URL(fileURLWithPath: $0).appendingPathComponent("package.json")) }
@@ -309,7 +319,7 @@ public struct PackageScanner: @unchecked Sendable {
                 lastUpdatedAt: curation?.lastUpdatedAt,
                 pulseKind: curation?.pulseKind,
                 installLocation: installLocation,
-                binaryPath: npmBinaryPath(packageName: name, root: root, bin: bin)
+                binaryPath: name == "npm" ? npm : npmBinaryPath(packageName: name, root: root, bin: bin)
             )
         }
     }

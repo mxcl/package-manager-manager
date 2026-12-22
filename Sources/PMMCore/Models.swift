@@ -389,6 +389,8 @@ public struct ManagedPackage: Codable, Equatable, Identifiable, Sendable {
 
     public var isOutdated: Bool {
         guard let latestVersion, !latestVersion.isEmpty, !installedVersions.isEmpty else { return false }
+        // npm's global tree and the catalog can both lag behind the active CLI.
+        if manager == .npm, numericVersionComparison(installedVersion, latestVersion) == .orderedDescending { return false }
         return !installedVersions.contains(latestVersion)
     }
 

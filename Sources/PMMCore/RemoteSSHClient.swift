@@ -278,11 +278,13 @@ public struct RemoteSSHClient: Sendable {
         }()
         return dependencies.compactMap { name, value in
             guard let body = value as? [String: Any] else { return nil }
+            let version = PackageScanner.npmInstalledVersion(name: name, listed: body["version"] as? String,
+                cli: sections["NPM_VERSION"]?.trimmed)
             return ManagedPackage(
                 manager: .npm,
                 identifier: "npm:\(name)",
                 displayName: name,
-                installedVersion: body["version"] as? String,
+                installedVersion: version,
                 latestVersion: latest[name],
                 summary: "Globally installed npm package",
                 category: "developer-tools",
@@ -624,6 +626,7 @@ public struct RemoteSSHClient: Sendable {
       [ "$refreshed" = 1 ] || printf '__PMM_ERRORS__\napk could not refresh repository metadata.\n'
     fi
     if command -v npm >/dev/null 2>&1; then
+      printf '__PMM_NPM_VERSION__\n'; if version=$(npm --version 2>/dev/null); then printf '%s\n' "$version"; fi
       printf '__PMM_NPM_ROOT__\n'; npm root -g 2>/dev/null || true
       printf '__PMM_NPM_INSTALLED__\n'; npm ls -g --depth=0 --json 2>/dev/null || true
       printf '__PMM_NPM_OUTDATED__\n'; npm outdated -g --json 2>/dev/null || true
