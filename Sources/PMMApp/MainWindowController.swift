@@ -323,7 +323,6 @@ struct MainWindowRootView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .ignoresSafeArea(.container, edges: usesNativeBrowser ? .top : [])
         }
     }
 

@@ -159,6 +159,7 @@ private func browserFixture(_ packages: [ManagedPackage]) -> MainWindowModel {
     let controller = MainWindowController(model: model, usesNativeBrowser: true)
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 700),
                           styleMask: [.titled, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+    window.appearance = NSAppearance(named: .darkAqua)
     window.contentViewController = controller
     window.setContentSize(NSSize(width: 1200, height: 700))
     window.orderFront(nil)
@@ -198,6 +199,14 @@ private func browserFixture(_ packages: [ManagedPackage]) -> MainWindowModel {
     #expect(scroll.convert(scroll.bounds, to: nil).maxY > window.contentLayoutRect.maxY)
     #expect(table.convert(table.rect(ofRow: 0), to: nil).maxY <= window.contentLayoutRect.maxY + 1)
     #expect(window.titlebarAppearsTransparent)
+    let dossier = try #require(descendant(in: separator.splitView.arrangedSubviews[2]) { (view: NSScrollView) in
+        !view.isDescendant(of: web)
+    })
+    let document = try #require(dossier.documentView)
+    #expect(document.convert(document.bounds, to: nil).maxY <= window.contentLayoutRect.maxY + 1)
+    let background = try #require(web.underPageBackgroundColor?.usingColorSpace(.sRGB))
+    #expect(background.brightnessComponent < 0.5)
+
     scroll.contentView.scroll(to: NSPoint(x: 0, y: 200))
     #expect(!window.titlebarAppearsTransparent)
     scroll.contentView.scroll(to: NSPoint(x: 0, y: -scroll.contentInsets.top))

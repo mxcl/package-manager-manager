@@ -563,7 +563,6 @@ struct MainWindowDossierView: View {
                 }
             }
         }
-        .ignoresSafeArea(.container, edges: .top)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background((colorScheme == .dark ? Color.black.opacity(0.08) : Color.white.opacity(0.1)))
         .task(id: "\(model.selectedPackage?.id ?? ""):\(model.nativeCaskManagementEnabled):\(model.nativeRecipeRefreshID)") {
@@ -1539,12 +1538,15 @@ private struct PackageWebView: NSViewRepresentable {
         ))
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.setValue(false, forKey: "drawsBackground")
-        webView.underPageBackgroundColor = .white
         webView.navigationDelegate = context.coordinator
         return webView
     }
 
     func updateNSView(_ webView: WKWebView, context: Context) {
+        // WebKit stores a resolved color, so refresh it even when only the appearance changes.
+        NSAppearance(named: context.environment.colorScheme == .dark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {
+            webView.underPageBackgroundColor = .windowBackgroundColor
+        }
         guard context.coordinator.loadedURL != url else { return }
         context.coordinator.loadedURL = url
         context.coordinator.allowsEmbeddedNavigation = true
