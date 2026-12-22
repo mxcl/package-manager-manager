@@ -312,3 +312,10 @@ func aDescendantHoldingThePipesDoesNotStallTheCall() throws {
     #expect(Date().timeIntervalSince(started) < 10, "it did not wait out the straggler")
 }
 
+
+@Test func commandFailuresShowTheRegistryErrorAfterSpinnerRedraws() {
+    let spinner = String(repeating: "⠋\u{1b}[1G\u{1b}[0K", count: 1000)
+    let output = "Downloading\r\n" + spinner + "npm \u{1b}[31merror\u{1b}[0m certificate failed\r\n"
+    let error = PackageUpdateError.failed("npm install", output)
+    #expect(error.errorDescription == "npm install failed: Downloading\nnpm error certificate failed")
+}

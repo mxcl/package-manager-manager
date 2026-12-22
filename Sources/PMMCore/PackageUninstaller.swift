@@ -295,9 +295,7 @@ public enum PackageUninstallError: LocalizedError, Equatable {
         case .missingInstallLocation(let package):
             "No install location found for \(package)."
         case .failed(let command, let stderr):
-            stderr.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                ? "\(command) failed."
-                : "\(command) failed: \(stderr.trimmingCharacters(in: .whitespacesAndNewlines))"
+            commandFailureDescription(command, stderr)
         }
     }
 }

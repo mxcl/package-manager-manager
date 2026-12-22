@@ -300,9 +300,7 @@ public enum PackageUpdateError: LocalizedError, Equatable {
         case .unsupportedManager(let manager):
             "Updating \(manager.title) packages is not supported."
         case .failed(let command, let stderr):
-            stderr.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                ? "\(command) failed."
-                : "\(command) failed: \(stderr.trimmingCharacters(in: .whitespacesAndNewlines))"
+            commandFailureDescription(command, stderr)
         }
     }
 }

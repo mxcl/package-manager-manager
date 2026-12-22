@@ -276,3 +276,14 @@ public func firstExecutable(named name: String) -> String? {
     let candidates = (pathParts + (name == "bru" ? ["/opt/bru/bin"] : [])).map { "\($0)/\(name)" }
     return candidates.first { FileManager.default.isExecutableFile(atPath: $0) }
 }
+
+/// Error dialogs display plain text. Discard lines overwritten by npm's
+/// cursor-to-column-one + erase sequence before removing color and cursor codes.
+func commandFailureDescription(_ command: String, _ output: String) -> String {
+    let details = output
+        .replacingOccurrences(of: "\r\n", with: "\n")
+        .replacingOccurrences(of: #"(?m)^.*\x1B\[1G\x1B\[0K"#, with: "", options: .regularExpression)
+        .replacingOccurrences(of: #"\x1B\[[0-?]*[ -/]*[@-~]"#, with: "", options: .regularExpression)
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+    return details.isEmpty ? "\(command) failed." : "\(command) failed: \(details)"
+}
