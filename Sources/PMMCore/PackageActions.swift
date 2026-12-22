@@ -23,20 +23,20 @@ public enum PackageActions {
 
     private static func token(for package: ManagedPackage) -> String? { NativeCaskManager.token(for: package) }
 
+    @discardableResult
     public static func perform(_ kind: PackageHostActionKind, package: ManagedPackage,
-                               onProgress: (@Sendable (PackageCommandProgress) -> Void)? = nil) async throws {
+                               onProgress: (@Sendable (PackageCommandProgress) -> Void)? = nil) async throws -> NativeCaskInstallation? {
         if kind == .update {
             try await nativeCaskWork { try PackageUpdater.requireAppsClosed(package) }
             if NativeCaskManager.supportsDirectUpdate(package) {
                 try await NativeCaskManager().updateDirectApp(package, onProgress: onProgress)
-                return
+                return nil
             }
         }
         let enabled = try await nativeCaskWork { PackagePreferencesStore().load().nativeCaskManagementEnabled }
         let native = NativeCaskManager()
         if usesNativeManagement(package) || kind == .adopt {
-            try await native.perform(kind, package: package, onProgress: onProgress)
-            return
+            return try await native.perform(kind, package: package, onProgress: onProgress)
         }
         if kind == .install, enabled, let token = NativeCaskManager.token(for: package) {
             do { _ = try await native.recipe(for: token) }
@@ -45,10 +45,9 @@ public enum PackageActions {
                 guard brew != nil else { throw error }
                 onProgress?(.output("Native installation unavailable: \(error.localizedDescription)\nUsing Homebrew.\n"))
                 try await nativeCaskWork { try PackageInstaller().install(package, onProgress: onProgress) }
-                return
+                return nil
             }
-            try await native.perform(.install, package: package, onProgress: onProgress)
-            return
+            return try await native.perform(.install, package: package, onProgress: onProgress)
         }
         try await nativeCaskWork {
             switch kind {
@@ -58,5 +57,6 @@ public enum PackageActions {
             case .adopt: throw NativeCaskError("Enable native cask management before adopting apps.")
             }
         }
+        return nil
     }
 }

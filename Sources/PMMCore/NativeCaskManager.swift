@@ -129,8 +129,9 @@ public struct NativeCaskManager: Sendable {
         return try await nativeCaskWork { try NativeCaskRecipe.decode(data, token: token) }
     }
 
+    @discardableResult
     public func perform(_ kind: PackageHostActionKind, package: ManagedPackage,
-                        onProgress: (@Sendable (PackageCommandProgress) -> Void)? = nil) async throws {
+                        onProgress: (@Sendable (PackageCommandProgress) -> Void)? = nil) async throws -> NativeCaskInstallation? {
         try Task.checkCancellation()
         let fd = try await nativeCaskWork { try store.lock() }
         defer { flock(fd, LOCK_UN); close(fd) }
@@ -144,7 +145,7 @@ public struct NativeCaskManager: Sendable {
         if kind == .uninstall, package.nativeCaskInstallation != nil {
             try await nativeCaskWork { try uninstall(package) }
             onProgress?(.output("Moved app to Trash. Application data was preserved.\n"))
-            return
+            return nil
         }
         onProgress?(.output("Checking cask compatibility…\n"))
         let recipe = try await recipe(for: token)
@@ -162,12 +163,12 @@ public struct NativeCaskManager: Sendable {
         }
         if kind == .adopt {
             onProgress?(.output("This app is now managed by PMM.\n"))
-            return
+            return adopted
         }
         if kind == .uninstall {
             try await nativeCaskWork { try uninstall(package, installation: adopted) }
             onProgress?(.output("Moved app to Trash. Application data was preserved.\n"))
-            return
+            return nil
         }
         let previous = try await nativeCaskWork { () throws -> NativeCaskInstallation? in
             if kind == .update { return try owned(package, installation: adopted) }
@@ -179,9 +180,9 @@ public struct NativeCaskManager: Sendable {
         }
         if let previous, !Self.isNewer(recipe.version, than: previous.version) {
             onProgress?(.output("This app is already current.\n"))
-            return
+            return previous
         }
-        try await downloadAndInstall(recipe, previous: previous, onProgress: onProgress)
+        return try await downloadAndInstall(recipe, previous: previous, onProgress: onProgress)
     }
 
     public static func supportsDirectUpdate(_ package: ManagedPackage) -> Bool {
@@ -219,12 +220,12 @@ public struct NativeCaskManager: Sendable {
         let recipe = NativeCaskRecipe(token: previous.token, version: version, url: url,
             sha256: "", app: name, targetName: name, conflicts: [], quitBundleIdentifiers: [])
         onProgress?(.started(command: "Update \(package.displayName)"))
-        try await downloadAndInstall(recipe, previous: previous, direct: true, onProgress: onProgress)
+        _ = try await downloadAndInstall(recipe, previous: previous, direct: true, onProgress: onProgress)
         PostHogTelemetry.shared.capturePackageUpdated(package)
     }
 
     private func downloadAndInstall(_ recipe: NativeCaskRecipe, previous: NativeCaskInstallation?, direct: Bool = false,
-                                    onProgress: (@Sendable (PackageCommandProgress) -> Void)?) async throws {
+                                    onProgress: (@Sendable (PackageCommandProgress) -> Void)?) async throws -> NativeCaskInstallation? {
         let work = try await nativeCaskWork { () throws -> URL in
             let url = FileManager.default.temporaryDirectory.appendingPathComponent("pmm-cask-\(UUID().uuidString)", isDirectory: true)
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
@@ -242,15 +243,16 @@ public struct NativeCaskManager: Sendable {
                 throw CancellationError()
             }
             let archive = work.appendingPathComponent("download")
-            try await nativeCaskWork {
+            let receipt = try await nativeCaskWork {
                 try FileManager.default.moveItem(at: download, to: archive)
                 onProgress?(.output("Verifying download…\n"))
                 if !direct { try Self.verifyChecksum(archive, expected: recipe.sha256) }
                 // Do not remove Gatekeeper's first-launch check from software acquired by PMM.
                 try command("/usr/bin/xattr", ["-w", "com.apple.quarantine", "0081;\(String(Int(Date().timeIntervalSince1970), radix: 16));PMM;", archive.path])
-                try installArchive(archive, work: work, recipe: recipe, previous: previous, direct: direct, onProgress: onProgress)
+                return try installArchive(archive, work: work, recipe: recipe, previous: previous, direct: direct, onProgress: onProgress)
             }
             try await nativeCaskWork { try FileManager.default.removeItem(at: work) }
+            return receipt
         } catch {
             try? await nativeCaskWork { try FileManager.default.removeItem(at: work) }
             throw error
@@ -460,8 +462,9 @@ public struct NativeCaskManager: Sendable {
         return receipt
     }
 
+    @discardableResult
     func installArchive(_ archive: URL, work: URL, recipe: NativeCaskRecipe, previous: NativeCaskInstallation?, direct: Bool = false,
-                                onProgress: (@Sendable (PackageCommandProgress) -> Void)?) throws {
+                                onProgress: (@Sendable (PackageCommandProgress) -> Void)?) throws -> NativeCaskInstallation? {
         let handle = try FileHandle(forReadingFrom: archive)
         let header = try handle.read(upToCount: 4)
         let size = try handle.seekToEnd()
@@ -564,7 +567,7 @@ public struct NativeCaskManager: Sendable {
                 onProgress?(.output("Updated successfully, but could not remove the old app at \(replacement.path): \(error.localizedDescription)\n"))
             }
             onProgress?(.output("Installed \(recipe.version).\n"))
-            return
+            return nil
         }
         let receipt = NativeCaskInstallation(token: recipe.token, version: recipe.version, appPath: destination.path,
             bundleIdentifier: identity.id, teamIdentifier: identity.team, shortVersion: identity.short, bundleVersion: identity.build, quitBundleIdentifiers: recipe.quitBundleIdentifiers)
@@ -590,6 +593,7 @@ public struct NativeCaskManager: Sendable {
             throw error
         }
         onProgress?(.output("Installed \(recipe.version).\n"))
+        return receipt
     }
 
     /// The receipt is the commit point. Before it commits, restore the old bundle.

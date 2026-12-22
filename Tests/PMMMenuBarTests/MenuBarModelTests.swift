@@ -491,3 +491,33 @@ func menuBarRefreshesLegacySparkleInventory(hasDownload: Bool) {
     #expect(package?.packageToken == "owner/tap/tool")
     #expect(menuBarCommandPackage(id: "bru:--help:", kind: .install, snapshot: snapshot) == nil)
 }
+
+@Test(arguments: PackageManagerKind.localCases)
+func successfulUpdateClearsOnlyTheUpdatedRow(manager: PackageManagerKind) throws {
+    let target = ManagedPackage(manager: manager, identifier: "target", installedVersion: "1", latestVersion: "2",
+        appProvenance: manager == .macApp ? .appStore : nil)
+    let other = ManagedPackage(manager: manager, identifier: "other", installedVersion: "1", latestVersion: "2")
+    let before = PackageHostSnapshot(inventory: PackageInventory(packages: [target, other]))
+    let after = menuBarSnapshot(before, applyingSuccessfulAction: .update, package: target)
+    #expect(after.inventory?.outdatedPackages == [other])
+    #expect(after.inventory?.packages.first?.installedVersion == "2")
+}
+
+@Test(arguments: [false, true])
+func nativeUpdatePublishesCommittedReceiptImmediately(alreadyManaged: Bool) throws {
+    func receipt(_ version: String) -> NativeCaskInstallation {
+        NativeCaskInstallation(token: "example", version: version, appPath: "/Applications/Example.app",
+            bundleIdentifier: "com.example.app", teamIdentifier: "TEAM", shortVersion: version, bundleVersion: "build-\(version)")
+    }
+    let installed = receipt("3")
+    let app = ManagedPackage(manager: .macApp, identifier: "mac-app:com.example.app", catalogIdentifier: "brew:cask:example",
+        installedVersion: "1", latestVersion: "2", installLocation: installed.appPath, bundleIdentifier: installed.bundleIdentifier,
+        appProvenance: .direct, nativeCaskInstallation: alreadyManaged ? receipt("1") : nil)
+    let before = PackageHostSnapshot(inventory: PackageInventory(packages: [app]), nativeCaskManagementEnabled: true)
+    let after = menuBarSnapshot(before, applyingSuccessfulAction: .update, package: app, receipt: installed)
+    let updated = try #require(after.inventory?.packages.first)
+    #expect(after.inventory?.outdatedPackages.isEmpty == true)
+    #expect(updated.installedVersions == ["3"])
+    #expect(updated.bundleVersion == installed.bundleVersion)
+    #expect(updated.nativeCaskInstallation == installed)
+}

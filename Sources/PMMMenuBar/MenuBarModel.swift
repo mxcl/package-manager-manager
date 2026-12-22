@@ -261,7 +261,8 @@ func menuBarSnapshot(
 func menuBarSnapshot(
     _ snapshot: PackageHostSnapshot,
     applyingSuccessfulAction kind: PackageHostActionKind,
-    package: ManagedPackage
+    package: ManagedPackage,
+    receipt: NativeCaskInstallation? = nil
 ) -> PackageHostSnapshot {
     guard let inventory = snapshot.inventory else { return snapshot }
     var snapshot = snapshot
@@ -275,9 +276,8 @@ func menuBarSnapshot(
             packages.append(package.withInstalledVersion(package.latestVersion))
         }
     case .update:
-        if (package.manager == .macApp || PackageActions.usesNativeManagement(package)),
-           !NativeCaskManager.supportsDirectUpdate(package) { return snapshot }
-        guard let latestVersion = package.latestVersion,
+        // A native update may adopt the app or install a newer recipe than the listing.
+        guard let latestVersion = receipt?.version ?? package.latestVersion,
               let index = packages.firstIndex(where: { $0.id == package.id }) else { return snapshot }
         if package.manager == .pkgx {
             let nextLocation: String? = package.installLocation.map { loc in
@@ -307,7 +307,7 @@ func menuBarSnapshot(
             )
         } else {
             packages[index] = package.withInstalledVersion(latestVersion,
-                installedVersions: package.manager == .macApp ? [latestVersion] : nil)
+                installedVersions: package.manager == .macApp ? [latestVersion] : nil, receipt: receipt)
         }
     case .uninstall:
         if package.manager == .uv, package.summary == "uv-managed Python", let nextVersion = package.otherInstalledVersions.first,
@@ -345,7 +345,8 @@ private extension ManagedPackage {
         _ version: String?,
         installedVersions: [String]? = nil,
         installLocation: String? = nil,
-        binaryPath: String? = nil
+        binaryPath: String? = nil,
+        receipt: NativeCaskInstallation? = nil
     ) -> ManagedPackage {
         ManagedPackage(
             manager: manager,
@@ -354,7 +355,7 @@ private extension ManagedPackage {
             displayName: displayName,
             installedVersion: version,
             installedVersions: installedVersions ?? self.installedVersions,
-            latestVersion: latestVersion,
+            latestVersion: receipt?.version ?? latestVersion,
             summary: summary,
             category: category,
             homepage: homepage,
@@ -366,13 +367,13 @@ private extension ManagedPackage {
             binaryPath: binaryPath ?? self.binaryPath,
             executableNames: executableNames,
             bundleIdentifier: bundleIdentifier,
-            bundleVersion: version == installedVersion ? bundleVersion : nil,
+            bundleVersion: receipt?.bundleVersion ?? (version == installedVersion ? bundleVersion : nil),
             appProvenance: appProvenance,
             versionSource: versionSource,
             advisoryURL: advisoryURL,
             updateDownloadURL: updateDownloadURL,
             versionCheckedAt: versionCheckedAt,
-            nativeCaskInstallation: nativeCaskInstallation
+            nativeCaskInstallation: receipt ?? nativeCaskInstallation
         )
     }
 }

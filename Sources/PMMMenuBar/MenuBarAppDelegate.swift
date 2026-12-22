@@ -360,8 +360,8 @@ final class MenuBarAppDelegate: NSObject, NSApplicationDelegate {
             self.finishActionProgress(relay, runID: runID, kind: kind, packageID: package.id)
             self.snapshot.runningAction = nil
             switch result {
-            case .success:
-                self.snapshot = menuBarSnapshot(self.snapshot, applyingSuccessfulAction: kind, package: package)
+            case .success(let receipt):
+                self.snapshot = menuBarSnapshot(self.snapshot, applyingSuccessfulAction: kind, package: package, receipt: receipt)
                 self.publishSnapshot()
                 self.finishBusyWork { self.rescanAfterAction() }
             case .failure(let error):
@@ -373,10 +373,9 @@ final class MenuBarAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private nonisolated static func performAction(_ kind: PackageHostActionKind, package: ManagedPackage,
-                                                 onProgress: @escaping @Sendable (PackageCommandProgress) -> Void) async -> Result<Void, Error> {
+                                                 onProgress: @escaping @Sendable (PackageCommandProgress) -> Void) async -> Result<NativeCaskInstallation?, Error> {
         do {
-            try await PackageActions.perform(kind, package: package, onProgress: onProgress)
-            return .success(())
+            return .success(try await PackageActions.perform(kind, package: package, onProgress: onProgress))
         } catch { return .failure(error) }
     }
 
@@ -600,8 +599,8 @@ final class MenuBarAppDelegate: NSObject, NSApplicationDelegate {
 
                 let result = await Self.performAction(.update, package: package, onProgress: progressHandler)
                 self.finishActionProgress(relay, runID: runID, kind: .update, packageID: package.id)
-                if case .success = result {
-                    self.snapshot = menuBarSnapshot(self.snapshot, applyingSuccessfulAction: .update, package: package)
+                if case .success(let receipt) = result {
+                    self.snapshot = menuBarSnapshot(self.snapshot, applyingSuccessfulAction: .update, package: package, receipt: receipt)
                 } else if case .failure(let error) = result {
                     errors.append("\(package.displayName): \(error.localizedDescription)")
                 }

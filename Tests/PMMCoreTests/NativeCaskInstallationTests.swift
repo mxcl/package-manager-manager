@@ -352,7 +352,8 @@ func nativeActionsAutomaticallyAdoptRecognizedApps(kind: PackageHostActionKind) 
     #expect(discovered.first?.nativeCaskInstallation == nil)
     #expect(discovered.first?.versionSource == .homebrewCask)
     #expect(discovered.first?.isOutdated == false) // Uses the compatible recipe, not catalog version 99.
-    try await manager.perform(kind, package: package)
+    let committed = try await manager.perform(kind, package: package)
+    #expect(try committed == NativeCaskStore(directory: fixture.state).load()["example"])
     if kind == .uninstall {
         #expect(!FileManager.default.fileExists(atPath: app.path))
         #expect(try NativeCaskStore(directory: fixture.state).load().isEmpty)
