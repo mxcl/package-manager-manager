@@ -120,17 +120,11 @@ public struct SystemCommandRunner: CommandRunning {
     }
 
     static func configureNPM(_ environment: inout [String: String], terminal: Bool) {
-        // Supplement Node's trust store for both registry queries and updates.
-        var defaults = [
-            "NODE_EXTRA_CA_CERTS": "/etc/ssl/cert.pem",
-            "npm_config_fetch_retries": "1",
-            "npm_config_fetch_retry_mintimeout": "1000",
-            "npm_config_fetch_timeout": "30000",
+        guard terminal else { return }
+        let defaults = [
+            "npm_config_progress": "false",
+            "npm_config_loglevel": "http",
         ]
-        if terminal {
-            defaults["npm_config_progress"] = "false"
-            defaults["npm_config_loglevel"] = "http"
-        }
         let configured = Set(environment.keys.map { $0.lowercased() })
         for (key, value) in defaults where !configured.contains(key.lowercased()) {
             environment[key] = value

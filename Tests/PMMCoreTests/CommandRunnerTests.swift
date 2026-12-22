@@ -320,17 +320,18 @@ func aDescendantHoldingThePipesDoesNotStallTheCall() throws {
     #expect(error.errorDescription == "npm install failed: Downloading\nnpm error certificate failed")
 }
 
-@Test func npmRegistryDefaultsApplyToScansAndActionsAndRespectOverrides() {
+@Test func npmDefaultsOnlyChangeTerminalOutput() {
     var scan = [String: String]()
     SystemCommandRunner.configureNPM(&scan, terminal: false)
-    #expect(scan["NODE_EXTRA_CA_CERTS"] == "/etc/ssl/cert.pem")
-    #expect(scan["npm_config_fetch_retries"] == "1")
-    #expect(scan["npm_config_loglevel"] == nil)
+    #expect(scan.isEmpty)
 
-    var action = ["NODE_EXTRA_CA_CERTS": "/custom.pem", "NPM_CONFIG_FETCH_RETRIES": "3"]
+    var action = [String: String]()
     SystemCommandRunner.configureNPM(&action, terminal: true)
-    #expect(action["NODE_EXTRA_CA_CERTS"] == "/custom.pem")
-    #expect(action["npm_config_fetch_retries"] == nil)
-    #expect(action["npm_config_progress"] == "false")
-    #expect(action["npm_config_loglevel"] == "http")
+    #expect(action == ["npm_config_progress": "false", "npm_config_loglevel": "http"])
+
+    let custom = ["NPM_CONFIG_LOGLEVEL": "warn", "npm_config_progress": "true",
+                  "NODE_EXTRA_CA_CERTS": "/custom.pem", "NPM_CONFIG_FETCH_RETRIES": "3"]
+    var configured = custom
+    SystemCommandRunner.configureNPM(&configured, terminal: true)
+    #expect(configured == custom)
 }
