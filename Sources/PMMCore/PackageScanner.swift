@@ -555,24 +555,55 @@ public struct PackageScanner: @unchecked Sendable {
     }
 
     public func scanNPX(database: PackageDatabase, npmRegistryClient: NPMRegistryClient) async throws -> [ManagedPackage] {
-        let packages = try scanNPX(database: database)
-        let names = Set(packages.filter { $0.npxTracksLatest == true }.map(\.packageToken))
-        let resolvedVersions = npxResolvedLatestVersions(for: names)
-        let metadata = await withTaskGroup(of: (String, PackageMetadata?).self, returning: [String: PackageMetadata].self) { group in
-            for name in names {
-                group.addTask {
-                    (name, try? await npmRegistryClient.metadata(for: name))
+        try await freshNPX(database: database, registry: npmRegistryClient).packages
+    }
+
+    private func freshNPX(database: PackageDatabase, registry: NPMRegistryClient? = nil) async throws -> PackageManagerScanResult {
+        let packages = try await runBlocking(qos: .utility) {
+            Result { try scanNPX(database: database) }
+        }.get()
+        let names = packages.filter { $0.npxTracksLatest == true }.map(\.packageToken)
+        guard !names.isEmpty else { return PackageManagerScanResult(manager: .npx, packages: packages) }
+        let npm = await runBlocking(qos: .utility) { executable(named: "npm") }
+        var versions: [String: String] = [:]
+        var metadata: [String: PackageMetadata] = [:]
+        // Bound simultaneous npm processes. A missing package or a registry timeout
+        // must not discard successful lookups for unrelated cache entries.
+        for start in stride(from: 0, to: names.count, by: 4) {
+            try Task.checkCancellation()
+            await withTaskGroup(of: (String, String?, PackageMetadata?).self) { group in
+                for name in names[start...].prefix(4) {
+                    group.addTask {
+                        let version = await runBlocking(qos: .utility) {
+                            npm.flatMap { npxLatestVersion(name, npm: $0) }
+                        }
+                        return (name, version, try? await registry?.metadata(for: name))
+                    }
+                }
+                for await (name, version, details) in group {
+                    versions[name] = version
+                    metadata[name] = details
                 }
             }
-            var metadata: [String: PackageMetadata] = [:]
-            for await (name, value) in group {
-                metadata[name] = value
-            }
-            return metadata
         }
-        return packages.map { package in
-            package.applyingNPXSourceMetadata(metadata[package.packageToken], latestVersion: resolvedVersions[package.packageToken])
-        }
+        let missing = names.filter { versions[$0] == nil }
+        let errors = missing.isEmpty ? [] : ["npm could not check npx updates for \(missing.joined(separator: ", "))."]
+        return PackageManagerScanResult(manager: .npx, packages: packages.map {
+            $0.applyingNPXSourceMetadata(metadata[$0.packageToken], latestVersion: versions[$0.packageToken])
+        }, errors: errors)
+    }
+
+    // Ask npm for the configured registry's tag without resolving a dependency tree.
+    // npm versions differ on whether a single result is a string or a one-element array.
+    private func npxLatestVersion(_ name: String, npm: String) -> String? {
+        let arguments = ["view", "--json", "--fetch-retries=0", "--fetch-timeout=8000", "--", "\(name)@latest", "version"]
+        guard let result = try? runner.run(npm, arguments, options: CommandRunOptions(inactivityTimeout: 12)),
+              result.status == 0 else { return nil }
+        let data = Data(result.stdout.utf8)
+        let decoder = JSONDecoder()
+        let version = (try? decoder.decode(String.self, from: data)) ?? (try? decoder.decode([String].self, from: data))?.first
+        guard let version, !version.isEmpty else { return nil }
+        return version
     }
 
     public func scanUV(database: PackageDatabase) throws -> [ManagedPackage] {
@@ -1934,6 +1965,13 @@ public struct PackageScanner: @unchecked Sendable {
         database: PackageDatabase,
         mode: PackageScanMode
     ) async -> PackageManagerScanResult {
+        if manager == .npx && mode.isFresh {
+            do {
+                return try await freshNPX(database: database)
+            } catch {
+                return PackageManagerScanResult(manager: manager, packages: [], errors: [error.localizedDescription])
+            }
+        }
         if manager == .macApp {
             do {
                 let scanner = MacAppScanner(
@@ -1973,16 +2011,7 @@ public struct PackageScanner: @unchecked Sendable {
                     case .mise: packages = try scanMise(database: database, mode: mode)
                     case .bun: packages = try scanBun(database: database, mode: mode)
                     case .npm: packages = try scanNPM(database: database, mode: mode)
-                    case .npx:
-                        let cached = try scanNPX(database: database)
-                        if mode.isFresh {
-                            let latest = npxResolvedLatestVersions(for: Set(cached.filter { $0.npxTracksLatest == true }.map(\.packageToken)))
-                            packages = cached.map {
-                                $0.applyingNPXSourceMetadata(nil, latestVersion: latest[$0.packageToken])
-                            }
-                        } else {
-                            packages = cached
-                        }
+                    case .npx: packages = try scanNPX(database: database)
                     case .pipx: packages = try scanPipx(database: database, mode: mode)
                     case .goInstall: packages = try scanGoInstall(database: database, mode: mode)
                     case .pkgx: packages = try scanPkgx(database: database, mode: mode)
@@ -2000,35 +2029,6 @@ public struct PackageScanner: @unchecked Sendable {
                     ))
                 }
             }
-        }
-    }
-
-    private func npxResolvedLatestVersions(for names: Set<String>) -> [String: String] {
-        guard !names.isEmpty,
-              let npm = executable(named: "npm") else { return [:] }
-        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("pmm-npx-\(UUID().uuidString)", isDirectory: true)
-        do {
-            try fileManager.createDirectory(at: temp, withIntermediateDirectories: true)
-            defer { try? fileManager.removeItem(at: temp) }
-            try #"{"private":true}"#.write(to: temp.appendingPathComponent("package.json"), atomically: true, encoding: .utf8)
-            let packages = names.sorted().map { "\($0)@latest" }
-            let result = try runner.run(npm, ["install", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund", "--prefix", temp.path] + packages)
-            guard result.status == 0 else { return [:] }
-            return npxResolvedVersions(in: temp.appendingPathComponent("package-lock.json"), names: names)
-        } catch {
-            return [:]
-        }
-    }
-
-    private func npxResolvedVersions(in packageLock: URL, names: Set<String>) -> [String: String] {
-        guard let data = try? Data(contentsOf: packageLock),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let packages = json["packages"] as? [String: Any] else { return [:] }
-        return names.reduce(into: [:]) { result, name in
-            guard let body = packages["node_modules/\(name)"] as? [String: Any]
-                    ?? packages.first(where: { $0.key.hasSuffix("/node_modules/\(name)") })?.value as? [String: Any],
-                  let version = body["version"] as? String else { return }
-            result[name] = version
         }
     }
 

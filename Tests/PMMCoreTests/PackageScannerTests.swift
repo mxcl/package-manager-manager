@@ -89,12 +89,8 @@ private final class NPMResolveRunner: CommandRunning, @unchecked Sendable {
     }
 
     func run(_ executable: String, _ arguments: [String]) throws -> CommandResult {
-        if status == 0, let version, let prefix = arguments.firstIndex(of: "--prefix").map({ arguments[arguments.index(after: $0)] }) {
-            let lock = URL(fileURLWithPath: prefix).appendingPathComponent("package-lock.json")
-            try #"{"packages":{"\#(prefix)/node_modules/acorn":{"version":"\#(version)"}}}"#
-                .write(to: lock, atomically: true, encoding: .utf8)
-        }
-        return CommandResult(stdout: "", stderr: "", status: status)
+        #expect(arguments.first == "view")
+        return CommandResult(stdout: try String(decoding: JSONEncoder().encode(version), as: UTF8.self), stderr: "", status: status)
     }
 }
 
@@ -2005,6 +2001,40 @@ func npmScannerUsesActiveCLIOnlyForNpmItself(active: String) throws {
             #expect(saved.first { $0.packageToken == "node" }?.latestVersion == nil)
         }
     }
-    #expect(runner.calls.count == 2)
-    #expect(runner.calls.allSatisfy { $0.command.hasSuffix(" @org/free@latest acorn@latest bare@latest") })
+    #expect(runner.calls.count == 6)
+    let requestsSent = runner.calls.compactMap { $0.command.split(separator: " ").dropLast().last }
+    #expect(Set(requestsSent) == ["@org/free@latest", "acorn@latest", "bare@latest"])
+}
+
+@Test func npxLookupFailureDoesNotHideSkillsUpdate() async throws {
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: home) }
+    for name in ["skills", "unreachable", "preview"] {
+        let entry = home.appendingPathComponent(".npm/_npx/\(name)")
+        let module = entry.appendingPathComponent("node_modules/\(name)")
+        try FileManager.default.createDirectory(at: module, withIntermediateDirectories: true)
+        try #"{"dependencies":{"\#(name)":"^1.11.0"},"_npx":{"packages":["\#(name)"]}}"#
+            .write(to: entry.appendingPathComponent("package.json"), atomically: true, encoding: .utf8)
+        try #"{"name":"\#(name)","version":"1.11.0"}"#
+            .write(to: module.appendingPathComponent("package.json"), atomically: true, encoding: .utf8)
+    }
+    let view = "/fake/npm view --json --fetch-retries=0 --fetch-timeout=8000 --"
+    let runner = RecordingRunner(responses: [
+        "\(view) skills@latest version": CommandResult(stdout: #"["1.12.1"]"#, stderr: "", status: 0),
+        "\(view) unreachable@latest version": CommandResult(stdout: "", stderr: "timeout", status: 1),
+        "\(view) preview@latest version": CommandResult(stdout: #""2.0.0-alpha.1""#, stderr: "", status: 0)
+    ])
+    let scanner = PackageScanner(runner: runner, homeDirectory: home, toolPaths: ["npm": "/fake/npm"])
+    var results: [PackageManagerScanResult] = []
+    for await result in scanner.results(for: [.npx], database: PackageDatabase(), mode: .fresh) {
+        results.append(result)
+    }
+    let result = try #require(results.first)
+    #expect(result.packages.count == 3)
+    #expect(result.packages.filter(\.isOutdated).map(\.identifier) == ["npx:skills"])
+    let skills = try #require(result.packages.first { $0.identifier == "npx:skills" })
+    #expect(skills.latestVersion == "1.12.1")
+    #expect(PackageUpdater.supports(skills))
+    #expect(result.errors.count == 1)
+    #expect(result.errors.first?.contains("unreachable") == true)
 }

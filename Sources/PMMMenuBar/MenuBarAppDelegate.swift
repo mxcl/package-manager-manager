@@ -305,8 +305,8 @@ final class MenuBarAppDelegate: NSObject, NSApplicationDelegate {
     ) {
         errorsByManager[result.manager] = result.errors
         let errors = Self.scanErrors(errorsByManager)
-        // bru outdated can fail for individual packages while returning a complete inventory.
-        let partialUpdates = result.manager == .irnbru && !result.packages.isEmpty
+        // Individual version checks can fail while returning a complete inventory.
+        let partialUpdates = (result.manager == .irnbru || result.manager == .npx) && !result.packages.isEmpty
         if preserveExistingOnError, !result.errors.isEmpty, !partialUpdates {
             snapshot.inventory = PackageInventory(
                 generatedAt: generatedAt,
