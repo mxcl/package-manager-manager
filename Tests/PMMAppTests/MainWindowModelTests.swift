@@ -1007,6 +1007,18 @@ func appsSectionPreservesCheckedVersionWhenCatalogIsStale(latest: String?) throw
     #expect(app.isOutdated == (index.packagesBySection[.outdated]?.contains(installed) == true))
 }
 
+@Test func uncheckedDirectAppDoesNotUseRawCaskVersionAsAnUpdate() throws {
+    let installed = ManagedPackage(manager: .macApp, identifier: "mac-app:com.superlogical.rex",
+        catalogIdentifier: "brew:cask:rex-app", installedVersion: "1.0.1", latestVersion: nil,
+        bundleVersion: "2429", appProvenance: .direct)
+    let catalog = ManagedPackage(manager: .homebrew, identifier: "brew:cask:rex-app",
+        installedVersion: nil, latestVersion: "1.0.1,2429")
+    let index = PackageIndex(packages: [installed], catalogPackages: [catalog], newUpdatedLastClickedAt: nil)
+    let app = try #require(index.packagesBySection[.apps]?.first)
+    #expect(!app.isOutdated)
+    #expect(app.latestVersion == nil)
+}
+
 @Test func appsSectionMergesCatalogCasksWithAssociatedDirectApps() throws {
     let installed = ManagedPackage(
         manager: .macApp,
@@ -1014,7 +1026,7 @@ func appsSectionPreservesCheckedVersionWhenCatalogIsStale(latest: String?) throw
         catalogIdentifier: "brew:cask:vlc",
         displayName: "VLC",
         installedVersion: "3.0",
-        latestVersion: nil,
+        latestVersion: "3.1",
         bundleIdentifier: "org.videolan.vlc",
         appProvenance: .direct
     )

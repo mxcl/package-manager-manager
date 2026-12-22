@@ -2210,8 +2210,8 @@ struct PackageIndex: Sendable {
             displayName: catalogPackage.displayName,
             installedVersion: installedPackage.installedVersion,
             installedVersions: installedPackage.installedVersions,
-            // A completed app check uses nil to mean no newer version is available.
-            latestVersion: installedPackage.versionSource != nil || installedPackage.nativeCaskInstallation != nil
+            // Only the app scanner can compare bundle builds with cask or Sparkle versions.
+            latestVersion: installedPackage.manager == .macApp || installedPackage.nativeCaskInstallation != nil
                 ? installedPackage.latestVersion : catalogPackage.latestVersion ?? installedPackage.latestVersion,
             summary: catalogPackage.summary ?? installedPackage.summary,
             category: catalogPackage.category ?? installedPackage.category,

@@ -204,7 +204,19 @@ struct MacAppScanner: @unchecked Sendable {
         catalog: MacAppCatalogEntry?,
         nativeEnabled: Bool
     ) async throws -> MacAppVersionCacheRecord? {
-        if package.nativeCaskInstallation != nil || (nativeEnabled && PackageActions.canAdopt(package)),
+        let automaticManagement = nativeEnabled && PackageActions.canAdopt(package)
+        // A cask match alone doesn't make a direct download a managed installation.
+        if package.nativeCaskInstallation == nil,
+           package.appProvenance == .direct || package.appProvenance == .unknown,
+           let feed = sparkleFeedURL(for: package) ?? (catalog?.versionSource == .homebrewCask ? nil : catalog?.feedURL),
+           let url = safeRemoteURL(feed),
+           let record = try? await sparkleVersion(url: url, channel: catalog?.channel) {
+            let checked = package.applying(record, catalog: catalog, nativeEnabled: nativeEnabled)
+            if !automaticManagement || !checked.isOutdated || NativeCaskManager.supportsDirectUpdate(checked) {
+                return record
+            }
+        }
+        if package.nativeCaskInstallation != nil || automaticManagement,
            let token = NativeCaskManager.token(for: package) {
             let recipe = try await (nativeManager ?? NativeCaskManager(session: session)).recipe(for: token)
             return MacAppVersionCacheRecord(displayVersion: recipe.version, comparisonVersion: recipe.version,
@@ -217,12 +229,6 @@ struct MacAppScanner: @unchecked Sendable {
         case .setapp:
             return nil
         case .direct, .unknown:
-            if catalog?.versionSource != .homebrewCask,
-               let feed = catalog?.feedURL ?? sparkleFeedURL(for: package),
-               let url = safeRemoteURL(feed),
-               let record = try? await sparkleVersion(url: url, channel: catalog?.channel) {
-                return record
-            }
             guard let version = catalog?.version else { return nil }
             let parts = version.split(separator: ",", omittingEmptySubsequences: false)
             let appVersion = parts.count == 2 && parts[1].allSatisfy({ $0.isASCII && $0.isNumber })

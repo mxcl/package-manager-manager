@@ -154,6 +154,35 @@ struct MacAppScannerTests {
         #expect(unknown.versionCheckedAt != nil)
     }
 
+    @Test(arguments: ["2429", "2430"])
+    func directAppChecksSparkleBeforeAutomaticCaskManagement(build: String) async throws {
+        let fixture = try MacAppFixture()
+        defer { fixture.remove() }
+        let id = "com.example.Editor"
+        _ = try fixture.app("Editor.app", id: id, shortVersion: "1.0.1", build: "2429",
+            feedURL: "https://updates.example.com/appcast.xml")
+        let database = PackageDatabase(apps: [id: MacAppCatalogEntry(bundleIdentifier: id,
+            cask: "editor", versionSource: .homebrewCask, version: "1.0.1,2429")])
+        let preferences = PackagePreferencesStore(url: fixture.directory.appendingPathComponent("preferences.json"))
+        try await preferences.setNativeCaskManagementEnabled(true)
+        let session = testSession()
+        let manager = NativeCaskManager(session: session, directory: fixture.directory,
+            preferences: preferences, applicationDirectories: [fixture.applications])
+        let scanner = MacAppScanner(runner: MacAppFakeRunner(responses: [:]), fileManager: .default,
+            applicationDirectories: [fixture.applications], brew: nil, mdls: "/usr/bin/mdls",
+            session: session, cacheURL: fixture.cache, now: { Date() }, storefrontCountry: "US", nativeManager: manager)
+        let version = build == "2429" ? "1.0.1" : "1.0.2"
+        MacAppURLProtocol.configure(data: Data("""
+        <rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel><item>
+        <enclosure url="https://example.com/app.dmg" sparkle:version="\(build)" sparkle:shortVersionString="\(version)"/>
+        </item></channel></rss>
+        """.utf8))
+        let app = try #require(try await scanner.scan(database: database, mode: .fresh).first)
+        #expect(app.versionSource == .sparkle)
+        #expect(app.latestVersion == (build == "2429" ? nil : "1.0.2"))
+        #expect(NativeCaskManager.supportsDirectUpdate(app) == (build == "2430"))
+    }
+
     @Test func sparkleUsesBundleBuildForAdvisoryAndCachesTheCheck() async throws {
         let fixture = try MacAppFixture()
         defer { fixture.remove() }
