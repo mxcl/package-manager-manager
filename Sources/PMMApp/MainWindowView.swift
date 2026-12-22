@@ -1130,13 +1130,11 @@ private struct PackageRow: View {
                 } else {
                     heading(version: version)
                 }
-                if let subtitle = mainWindowPackageSubtitle(package, showsManager: showsManager) {
-                    Text(subtitle)
-                        .font(.system(size: 12))
-                        .foregroundStyle(SystemColor.quietText)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                Text(mainWindowPackageSubtitle(package, showsManager: showsManager))
+                    .font(.system(size: 12))
+                    .foregroundStyle(SystemColor.quietText)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 8)
@@ -1188,10 +1186,15 @@ private struct PackageRow: View {
     }
 }
 
-func mainWindowPackageSubtitle(_ package: ManagedPackage, showsManager: Bool) -> String? {
-    if package.manager == .macApp || package.manager == .homebrew { return package.summary }
-    if showsManager, let summary = package.summary { return "\(package.sourceTitle) · \(summary)" }
-    return package.summary ?? package.sourceTitle
+func mainWindowPackageSubtitle(_ package: ManagedPackage, showsManager: Bool) -> String {
+    guard let summary = package.summary, summary.contains(where: { !$0.isWhitespace }) else {
+        if let bundleID = package.bundleIdentifier, bundleID.contains(where: { !$0.isWhitespace }) {
+            return bundleID
+        }
+        return package.sourceTitle
+    }
+    if !showsManager || package.manager == .macApp || package.manager == .homebrew { return summary }
+    return "\(package.sourceTitle) · \(summary)"
 }
 
 struct PackageEcosystemMark: View {

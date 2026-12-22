@@ -305,7 +305,7 @@ private final class NativePackageCell: NSTableCellView {
         name.stringValue = package.displayName
         version.stringValue = mainWindowVersionText(package, section: context.section)
         version.isHidden = version.stringValue.isEmpty
-        subtitle.stringValue = mainWindowPackageSubtitle(package, showsManager: context.showsManager) ?? ""
+        subtitle.stringValue = mainWindowPackageSubtitle(package, showsManager: context.showsManager)
         let section = mainWindowManagerSection(for: package)
         mark.image = nativeSidebarImage(section)
         secondaryMark.image = nil
@@ -354,7 +354,8 @@ private final class NativePackageCell: NSTableCellView {
             adaptiveVersion = (version.stringValue, mainWindowUpdateTarget(package), requiredWidth)
         }
         needsLayout = true
-        setAccessibilityLabel([package.displayName, package.sourceTitle, version.stringValue, badge.stringValue, subtitle.stringValue].filter { !$0.isEmpty }.joined(separator: ", "))
+        setAccessibilityLabel([package.displayName, package.sourceTitle, version.stringValue, badge.stringValue,
+            subtitle.stringValue == package.sourceTitle ? "" : subtitle.stringValue].filter { !$0.isEmpty }.joined(separator: ", "))
         toolTip = subtitle.stringValue
     }
 }
