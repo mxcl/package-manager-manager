@@ -347,7 +347,7 @@ private final class NativePackageCell: NSTableCellView {
         sourceBadge.isHidden = sourceBadge.stringValue.isEmpty
         mark.toolTip = package.sourceTitle
         badge.stringValue = context.showsInstalled && package.installedVersion != nil ? "Installed"
-            : package.isOutdated && !context.showsManager ? "Outdated" : ""
+            : package.isOutdated && (context.section == .apps || !context.showsManager) ? "Outdated" : ""
         badge.textColor = badge.stringValue == "Installed" ? .systemGreen : .systemOrange
         badge.isHidden = badge.stringValue.isEmpty
         adaptiveVersion = nil

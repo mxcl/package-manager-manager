@@ -1171,7 +1171,9 @@ private struct PackageRow: View {
             if showsInstalledStatus && package.installedVersion != nil {
                 PackageBadgePill(text: "Installed", color: .green)
             }
-            if package.isOutdated && !showsManager { PackageBadgePill(text: "Outdated", color: SystemColor.orange) }
+            if package.isOutdated && (section == .apps || !showsManager) {
+                PackageBadgePill(text: "Outdated", color: SystemColor.orange)
+            }
             if !version.isEmpty {
                 Spacer(minLength: 8)
                 Text(version)
