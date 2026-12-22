@@ -521,3 +521,20 @@ func nativeUpdatePublishesCommittedReceiptImmediately(alreadyManaged: Bool) thro
     #expect(updated.bundleVersion == installed.bundleVersion)
     #expect(updated.nativeCaskInstallation == installed)
 }
+
+@Test func postActionScanKeepsSuccessfulUpdatesOnFailureAndAcceptsNewerVersions() throws {
+    let package = ManagedPackage(manager: .npm, name: "eslint", installedVersion: "1", latestVersion: "2")
+    let other = ManagedPackage(manager: .homebrew, name: "git", installedVersion: "1", latestVersion: "2")
+    var snapshot = PackageHostSnapshot(inventory: PackageInventory(packages: [package, other]))
+    snapshot = menuBarSnapshot(snapshot, applyingSuccessfulAction: .update, package: package)
+    let failed = PackageManagerScanResult(manager: .npm, packages: [], errors: ["offline"])
+    snapshot = menuBarSnapshot(snapshot, merging: failed, generatedAt: Date(), errors: failed.errors, preservingOnFailure: true)
+    #expect(snapshot.inventory?.packages.count == 2)
+    #expect(snapshot.inventory?.outdatedPackages == [other])
+    #expect(snapshot.inventory?.errors == failed.errors)
+
+    let newer = ManagedPackage(manager: .npm, name: "eslint", installedVersion: "2", latestVersion: "3")
+    snapshot = menuBarSnapshot(snapshot, merging: PackageManagerScanResult(manager: .npm, packages: [newer]),
+        generatedAt: Date(), errors: [], preservingOnFailure: true)
+    #expect(snapshot.inventory?.outdatedPackages == [other, newer])
+}

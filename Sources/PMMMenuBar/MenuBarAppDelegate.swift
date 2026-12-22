@@ -324,21 +324,39 @@ final class MenuBarAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func rescanAfterAction(errorMessage: String? = nil) {
-        let lastBrewUpdateAt = snapshot.lastBrewUpdateAt
-        let previousFirstSeen = snapshot.installedPackageFirstSeenAtByID
         rescanTask?.cancel()
         rescanTask = Task { [weak self] in
-            let next = await Task.detached(priority: .background) {
-                await Self.scanSnapshot(errorMessage: errorMessage, lastBrewUpdateAt: lastBrewUpdateAt)
-            }.value
-
+            let database = await PackageDatabase.load()
             guard let self, !Task.isCancelled else { return }
+            let scanner = PackageScanner()
+            let generatedAt = Date()
+            var errorsByManager: [PackageManagerKind: [String]] = [:]
+            // A slow registry must not delay confirmation of changes from other managers.
+            for await result in scanner.results(for: Set(PackageManagerKind.localCases), database: database, mode: .fresh) {
+                guard !Task.isCancelled else { return }
+                errorsByManager[result.manager] = result.errors
+                let errors = [errorMessage].compactMap { $0 } + Self.scanErrors(errorsByManager)
+                let previous = self.snapshot
+                let (inventory, changed) = await runBlocking(qos: .utility) {
+                    let next = menuBarSnapshot(previous, merging: result, generatedAt: generatedAt,
+                        errors: errors, preservingOnFailure: true).inventory
+                    return (next, previous.inventory?.packages != next?.packages || previous.inventory?.errors != errors)
+                }
+                guard !Task.isCancelled else { return }
+                self.snapshot.inventory = inventory
+                self.snapshot.errorMessage = errors.first
+                // Avoid rewriting the catalog and rebuilding the app index for unchanged sources.
+                if changed { self.publishSnapshot() }
+            }
+
+            guard !Task.isCancelled else { return }
+            let catalog = await runBlocking(qos: .utility) {
+                database.catalogPackages(homebrewPrefix: scanner.homebrewPrefix(), irnBruAvailable: firstExecutable(named: "bru") != nil)
+            }
+            guard !Task.isCancelled else { return }
             self.rescanTask = nil
-            let appUpdate = self.snapshot.appUpdate
-            self.snapshot = next
-            self.snapshot.installedPackageFirstSeenAtByID = previousFirstSeen
-            self.snapshot.appUpdate = appUpdate
-            self.publishSnapshot()
+            self.snapshot.catalogPackages = catalog
+            self.reloadNativePreferences() // Publishes the catalog and refreshed capabilities together.
         }
     }
 
@@ -419,25 +437,6 @@ final class MenuBarAppDelegate: NSObject, NSApplicationDelegate {
         try? store.save(snapshot)
         PackageHostNotifications.postSnapshotChanged()
         rebuildMenu()
-    }
-
-    private nonisolated static func scanSnapshot(errorMessage: String?, lastBrewUpdateAt: Date?) async -> PackageHostSnapshot {
-        let database = await PackageDatabase.load()
-        let scanner = PackageScanner()
-        let inventory = await scanner.inventory(database: database)
-        let errors = [errorMessage].compactMap { $0 } + inventory.errors
-        return PackageHostSnapshot(
-            inventory: PackageInventory(packages: inventory.packages, errors: errors),
-            catalogPackages: database.catalogPackages(homebrewPrefix: scanner.homebrewPrefix(), irnBruAvailable: firstExecutable(named: "bru") != nil),
-            isRefreshing: false,
-            loadingManagers: [],
-            runningAction: nil,
-            errorMessage: errorMessage ?? inventory.errors.first,
-            lastBrewUpdateAt: lastBrewUpdateAt,
-            nativeCaskManagementEnabled: PackagePreferencesStore().load().nativeCaskManagementEnabled,
-            homebrewAvailable: scanner.homebrewPrefix() != nil,
-            masAvailable: firstExecutable(named: "mas") != nil
-        )
     }
 
     private func observeCommands() {

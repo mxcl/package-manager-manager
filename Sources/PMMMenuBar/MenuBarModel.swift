@@ -244,10 +244,16 @@ func menuBarSnapshot(
     _ snapshot: PackageHostSnapshot,
     merging result: PackageManagerScanResult,
     generatedAt: Date,
-    errors: [String]
+    errors: [String],
+    preservingOnFailure: Bool = false
 ) -> PackageHostSnapshot {
     var snapshot = snapshot
     let existing = snapshot.inventory?.packages ?? []
+    // A failed scan has no inventory. A warning may accompany usable results.
+    if preservingOnFailure, !result.errors.isEmpty, result.packages.isEmpty {
+        snapshot.inventory = PackageInventory(generatedAt: generatedAt, packages: existing, errors: errors)
+        return snapshot
+    }
     let packages = (existing.filter { $0.manager != result.manager } + result.packages).sorted {
         if $0.manager != $1.manager { return $0.manager.rawValue < $1.manager.rawValue }
         let displayOrder = $0.displayName.localizedStandardCompare($1.displayName)
