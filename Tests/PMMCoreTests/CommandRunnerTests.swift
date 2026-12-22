@@ -319,3 +319,18 @@ func aDescendantHoldingThePipesDoesNotStallTheCall() throws {
     let error = PackageUpdateError.failed("npm install", output)
     #expect(error.errorDescription == "npm install failed: Downloading\nnpm error certificate failed")
 }
+
+@Test func npmRegistryDefaultsApplyToScansAndActionsAndRespectOverrides() {
+    var scan = [String: String]()
+    SystemCommandRunner.configureNPM(&scan, terminal: false)
+    #expect(scan["NODE_EXTRA_CA_CERTS"] == "/etc/ssl/cert.pem")
+    #expect(scan["npm_config_fetch_retries"] == "1")
+    #expect(scan["npm_config_loglevel"] == nil)
+
+    var action = ["NODE_EXTRA_CA_CERTS": "/custom.pem", "NPM_CONFIG_FETCH_RETRIES": "3"]
+    SystemCommandRunner.configureNPM(&action, terminal: true)
+    #expect(action["NODE_EXTRA_CA_CERTS"] == "/custom.pem")
+    #expect(action["npm_config_fetch_retries"] == nil)
+    #expect(action["npm_config_progress"] == "false")
+    #expect(action["npm_config_loglevel"] == "http")
+}

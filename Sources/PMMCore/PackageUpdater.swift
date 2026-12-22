@@ -210,24 +210,7 @@ public struct PackageUpdater: Sendable {
         }
         let command = ([executableName] + arguments).joined(separator: " ")
         onProgress?(.started(command: command))
-        var environment = effectiveEnvironment
-        if executableName == "npm" {
-            // Some Node builds use an empty OpenSSL trust store. Supplement it
-            // with macOS roots and show registry retries in the read-only terminal.
-            let defaults = [
-                "NODE_EXTRA_CA_CERTS": "/etc/ssl/cert.pem",
-                "npm_config_progress": "false",
-                "npm_config_loglevel": "http",
-                "npm_config_fetch_retries": "1",
-                "npm_config_fetch_retry_mintimeout": "1000",
-                "npm_config_fetch_timeout": "30000",
-            ]
-            let configured = Set(environment.keys.map { $0.lowercased() })
-            for (key, value) in defaults where !configured.contains(key.lowercased()) {
-                environment[key] = value
-            }
-        }
-        let options = CommandRunOptions(terminal: true, environment: environment)
+        let options = CommandRunOptions(terminal: true, environment: effectiveEnvironment)
         let result = try runner.run(executable, arguments, options: options) { output in
             onProgress?(.output(output))
         }

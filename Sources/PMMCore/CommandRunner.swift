@@ -102,17 +102,39 @@ public struct SystemCommandRunner: CommandRunning {
         options: CommandRunOptions,
         onOutput: (@Sendable (String) -> Void)? = nil
     ) throws -> CommandResult {
-        try ProcessExecution.run(
+        var environment = childEnvironment(
+            options.terminal ? terminalEnvironment(options.environment) : options.environment
+        )
+        if ["npm", "npx"].contains((executable as NSString).lastPathComponent) {
+            Self.configureNPM(&environment, terminal: options.terminal)
+        }
+        return try ProcessExecution.run(
             executable,
             arguments,
-            environment: childEnvironment(
-                options.terminal ? terminalEnvironment(options.environment) : options.environment
-            ),
+            environment: environment,
             terminal: options.terminal,
             streamsStandardOutput: options.streamsStandardOutput,
             inactivityTimeout: options.inactivityTimeout,
             onOutput: onOutput
         )
+    }
+
+    static func configureNPM(_ environment: inout [String: String], terminal: Bool) {
+        // Supplement Node's trust store for both registry queries and updates.
+        var defaults = [
+            "NODE_EXTRA_CA_CERTS": "/etc/ssl/cert.pem",
+            "npm_config_fetch_retries": "1",
+            "npm_config_fetch_retry_mintimeout": "1000",
+            "npm_config_fetch_timeout": "30000",
+        ]
+        if terminal {
+            defaults["npm_config_progress"] = "false"
+            defaults["npm_config_loglevel"] = "http"
+        }
+        let configured = Set(environment.keys.map { $0.lowercased() })
+        for (key, value) in defaults where !configured.contains(key.lowercased()) {
+            environment[key] = value
+        }
     }
 
     private func terminalEnvironment(_ overrides: [String: String]) -> [String: String] {

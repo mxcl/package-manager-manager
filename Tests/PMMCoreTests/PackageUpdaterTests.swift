@@ -116,13 +116,6 @@ private final class ProgressRecorder: @unchecked Sendable {
         "/fake/uv tool upgrade ruff --color always",
         "/fake/uv python install 3.13.14 --color always",
     ])
-    for index in [1, 7] {
-        let env = runner.options[index].environment
-        #expect(env["NODE_EXTRA_CA_CERTS"] == "/etc/ssl/cert.pem")
-        #expect(env["npm_config_progress"] == "false")
-        #expect(env["npm_config_fetch_retries"] == "1")
-    }
-    #expect(runner.options[0].environment["NODE_EXTRA_CA_CERTS"] == nil)
     #expect(runner.options.map(\.terminal) == Array(repeating: true, count: 10))
     #expect(runner.options.allSatisfy { $0.environment["PKGX_DIR"] == pkgxRoot.path })
 }
