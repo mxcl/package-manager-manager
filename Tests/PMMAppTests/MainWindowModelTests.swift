@@ -982,6 +982,31 @@ func selectingOneOutdatedRustupPackageEnablesUpdateSelected(identifier: String) 
     #expect(mainWindowMacAppMark(for: .direct) == .system("macwindow"))
 }
 
+@Test(arguments: [nil, "2.73.0"] as [String?])
+func appsSectionPreservesCheckedVersionWhenCatalogIsStale(latest: String?) throws {
+    let installed = ManagedPackage(
+        manager: .macApp,
+        identifier: "mac-app:com.DanPristupov.Fork",
+        catalogIdentifier: "brew:cask:fork",
+        displayName: "Fork",
+        installedVersion: "2.72.0",
+        latestVersion: latest,
+        appProvenance: .direct,
+        versionSource: .homebrewCask
+    )
+    let catalog = ManagedPackage(
+        manager: .homebrew,
+        identifier: "brew:cask:fork",
+        displayName: "Fork",
+        installedVersion: nil,
+        latestVersion: "2.70.2"
+    )
+    let index = PackageIndex(packages: [installed], catalogPackages: [catalog], newUpdatedLastClickedAt: nil)
+    let app = try #require(index.packagesBySection[.apps]?.first)
+    #expect(app.latestVersion == latest)
+    #expect(app.isOutdated == (index.packagesBySection[.outdated]?.contains(installed) == true))
+}
+
 @Test func appsSectionMergesCatalogCasksWithAssociatedDirectApps() throws {
     let installed = ManagedPackage(
         manager: .macApp,
