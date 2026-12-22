@@ -89,8 +89,9 @@ private final class NPMResolveRunner: CommandRunning, @unchecked Sendable {
     }
 
     func run(_ executable: String, _ arguments: [String]) throws -> CommandResult {
-        #expect(arguments.first == "view")
-        return CommandResult(stdout: try String(decoding: JSONEncoder().encode(version), as: UTF8.self), stderr: "", status: status)
+        #expect(arguments.first == "outdated")
+        let output = version.map { #"{"acorn":{"latest":"\#($0)"}}"# } ?? "{}"
+        return CommandResult(stdout: output, stderr: "", status: status)
     }
 }
 
@@ -2002,8 +2003,8 @@ func npmScannerUsesActiveCLIOnlyForNpmItself(active: String) throws {
         }
     }
     #expect(runner.calls.count == 6)
-    let requestsSent = runner.calls.compactMap { $0.command.split(separator: " ").dropLast().last }
-    #expect(Set(requestsSent) == ["@org/free@latest", "acorn@latest", "bare@latest"])
+    let requestsSent = runner.calls.compactMap { $0.command.split(separator: " ").last }
+    #expect(Set(requestsSent) == ["@org/free", "acorn", "bare"])
 }
 
 @Test func npxLookupFailureDoesNotHideSkillsUpdate() async throws {
@@ -2018,11 +2019,13 @@ func npmScannerUsesActiveCLIOnlyForNpmItself(active: String) throws {
         try #"{"name":"\#(name)","version":"1.11.0"}"#
             .write(to: module.appendingPathComponent("package.json"), atomically: true, encoding: .utf8)
     }
-    let view = "/fake/npm view --json --fetch-retries=0 --fetch-timeout=8000 --"
+    func outdated(_ name: String) -> String {
+        "/fake/npm outdated --json --fetch-retries=0 --fetch-timeout=8000 --prefix \(home.path)/.npm/_npx/\(name) -- \(name)"
+    }
     let runner = RecordingRunner(responses: [
-        "\(view) skills@latest version": CommandResult(stdout: #"["1.12.1"]"#, stderr: "", status: 0),
-        "\(view) unreachable@latest version": CommandResult(stdout: "", stderr: "timeout", status: 1),
-        "\(view) preview@latest version": CommandResult(stdout: #""2.0.0-alpha.1""#, stderr: "", status: 0)
+        outdated("skills"): CommandResult(stdout: #"{"skills":{"latest":"1.12.1"}}"#, stderr: "", status: 1),
+        outdated("unreachable"): CommandResult(stdout: "", stderr: "timeout", status: 1),
+        outdated("preview"): CommandResult(stdout: #"{"preview":{"latest":"2.0.0-alpha.1"}}"#, stderr: "", status: 1)
     ])
     let scanner = PackageScanner(runner: runner, homeDirectory: home, toolPaths: ["npm": "/fake/npm"])
     var results: [PackageManagerScanResult] = []
@@ -2037,4 +2040,28 @@ func npmScannerUsesActiveCLIOnlyForNpmItself(active: String) throws {
     #expect(PackageUpdater.supports(skills))
     #expect(result.errors.count == 1)
     #expect(result.errors.first?.contains("unreachable") == true)
+}
+
+@Test func npxDoesNotOfferReleaseBlockedByNPM() async throws {
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: home) }
+    let entry = home.appendingPathComponent(".npm/_npx/a")
+    let module = entry.appendingPathComponent("node_modules/skills")
+    try FileManager.default.createDirectory(at: module, withIntermediateDirectories: true)
+    try #"{"dependencies":{"skills":"^1.12.1"},"_npx":{"packages":["skills"]}}"#
+        .write(to: entry.appendingPathComponent("package.json"), atomically: true, encoding: .utf8)
+    try #"{"name":"skills","version":"1.12.1"}"#
+        .write(to: module.appendingPathComponent("package.json"), atomically: true, encoding: .utf8)
+    let runner = RecordingRunner(responses: [
+        "/fake/npm view --json --fetch-retries=0 --fetch-timeout=8000 -- skills@latest version":
+            CommandResult(stdout: #"["1.12.2"]"#, stderr: "", status: 0),
+        "/fake/npm outdated --json --fetch-retries=0 --fetch-timeout=8000 --prefix \(entry.path) -- skills":
+            CommandResult(stdout: "{}", stderr: "", status: 0)
+    ])
+    let scanner = PackageScanner(runner: runner, homeDirectory: home, toolPaths: ["npm": "/fake/npm"])
+    for await result in scanner.results(for: [.npx], database: PackageDatabase(), mode: .fresh) {
+        #expect(result.errors.isEmpty)
+        let skills = try #require(result.packages.first)
+        #expect(!skills.isOutdated)
+    }
 }

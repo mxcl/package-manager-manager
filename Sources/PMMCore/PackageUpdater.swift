@@ -79,17 +79,10 @@ public struct PackageUpdater: Sendable {
         case .npx:
             // npm exec with a version creates a separate pinned cache. Update the
             // scanned entry in place so plain npx invocations see the new version.
-            let root = homeDirectory.appendingPathComponent(".npm/_npx").resolvingSymlinksInPath()
-            guard let location = package.installLocation,
-                  let version = package.latestVersion else {
+            guard let version = package.latestVersion else {
                 throw PackageUpdateError.failed("npm install", "Refresh the npx package list and try again.")
             }
-            let installed = URL(fileURLWithPath: location)
-            let entry = package.packageToken.split(separator: "/").reduce(installed) { url, _ in
-                url.deletingLastPathComponent()
-            }.deletingLastPathComponent().resolvingSymlinksInPath()
-            guard entry.deletingLastPathComponent().path == root.path,
-                  entry.appendingPathComponent("node_modules/\(package.packageToken)").path == installed.resolvingSymlinksInPath().path,
+            guard let entry = package.npxCacheEntry(in: homeDirectory),
                   fileManager.fileExists(atPath: entry.path) else {
                 throw PackageUpdateError.failed("npm install", "Could not locate the npx cache for \(package.displayName). Refresh and try again.")
             }
@@ -285,5 +278,19 @@ public enum PackageUpdateError: LocalizedError, Equatable {
         case .failed(let command, let stderr):
             commandFailureDescription(command, stderr)
         }
+    }
+}
+
+extension ManagedPackage {
+    func npxCacheEntry(in homeDirectory: URL) -> URL? {
+        guard let installLocation else { return nil }
+        let root = homeDirectory.appendingPathComponent(".npm/_npx").resolvingSymlinksInPath()
+        let installed = URL(fileURLWithPath: installLocation)
+        let entry = packageToken.split(separator: "/").reduce(installed) { url, _ in
+            url.deletingLastPathComponent()
+        }.deletingLastPathComponent().resolvingSymlinksInPath()
+        guard entry.deletingLastPathComponent().path == root.path,
+              entry.appendingPathComponent("node_modules/\(packageToken)").path == installed.resolvingSymlinksInPath().path else { return nil }
+        return entry
     }
 }

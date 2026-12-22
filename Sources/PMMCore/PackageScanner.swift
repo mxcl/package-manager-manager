@@ -562,20 +562,21 @@ public struct PackageScanner: @unchecked Sendable {
         let packages = try await runBlocking(qos: .utility) {
             Result { try scanNPX(database: database) }
         }.get()
-        let names = packages.filter { $0.npxTracksLatest == true }.map(\.packageToken)
-        guard !names.isEmpty else { return PackageManagerScanResult(manager: .npx, packages: packages) }
+        let tracked = packages.filter { $0.npxTracksLatest == true }
+        guard !tracked.isEmpty else { return PackageManagerScanResult(manager: .npx, packages: packages) }
         let npm = await runBlocking(qos: .utility) { executable(named: "npm") }
         var versions: [String: String] = [:]
         var metadata: [String: PackageMetadata] = [:]
         // Bound simultaneous npm processes. A missing package or a registry timeout
         // must not discard successful lookups for unrelated cache entries.
-        for start in stride(from: 0, to: names.count, by: 4) {
+        for start in stride(from: 0, to: tracked.count, by: 4) {
             try Task.checkCancellation()
             await withTaskGroup(of: (String, String?, PackageMetadata?).self) { group in
-                for name in names[start...].prefix(4) {
+                for package in tracked[start...].prefix(4) {
+                    let name = package.packageToken
                     group.addTask {
                         let version = await runBlocking(qos: .utility) {
-                            npm.flatMap { npxLatestVersion(name, npm: $0) }
+                            npm.flatMap { npxLatestVersion(package, npm: $0) }
                         }
                         return (name, version, try? await registry?.metadata(for: name))
                     }
@@ -586,23 +587,26 @@ public struct PackageScanner: @unchecked Sendable {
                 }
             }
         }
-        let missing = names.filter { versions[$0] == nil }
+        let missing = tracked.map(\.packageToken).filter { versions[$0] == nil }
         let errors = missing.isEmpty ? [] : ["npm could not check npx updates for \(missing.joined(separator: ", "))."]
         return PackageManagerScanResult(manager: .npx, packages: packages.map {
             $0.applyingNPXSourceMetadata(metadata[$0.packageToken], latestVersion: versions[$0.packageToken])
         }, errors: errors)
     }
 
-    // Ask npm for the configured registry's tag without resolving a dependency tree.
-    // npm versions differ on whether a single result is a string or a one-element array.
-    private func npxLatestVersion(_ name: String, npm: String) -> String? {
-        let arguments = ["view", "--json", "--fetch-retries=0", "--fetch-timeout=8000", "--", "\(name)@latest", "version"]
+    // npm view returns the raw tag even when min-release-age or before blocks it.
+    // Use the install prefix so npm applies the same configuration during discovery.
+    private func npxLatestVersion(_ package: ManagedPackage, npm: String) -> String? {
+        guard let entry = package.npxCacheEntry(in: homeDirectory) else { return nil }
+        let name = package.packageToken
+        let arguments = ["outdated", "--json", "--fetch-retries=0", "--fetch-timeout=8000", "--prefix", entry.path, "--", name]
         guard let result = try? runner.run(npm, arguments, options: CommandRunOptions(inactivityTimeout: 12)),
-              result.status == 0 else { return nil }
-        let data = Data(result.stdout.utf8)
-        let decoder = JSONDecoder()
-        let version = (try? decoder.decode(String.self, from: data)) ?? (try? decoder.decode([String].self, from: data))?.first
-        guard let version, !version.isEmpty else { return nil }
+              result.status == 0 || result.status == 1,
+              let report = try? JSONSerialization.jsonObject(with: Data(result.stdout.utf8)) as? [String: Any] else { return nil }
+        // npm exits 1 for available updates and omits current packages.
+        if result.status == 0 && report.isEmpty { return package.installedVersion }
+        guard let row = report[name] as? [String: Any],
+              let version = row["latest"] as? String, !version.isEmpty else { return nil }
         return version
     }
 
