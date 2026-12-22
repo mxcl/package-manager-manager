@@ -132,14 +132,22 @@ private struct CaskFixture {
     func clean() { try? FileManager.default.removeItem(at: root) }
 }
 
+private func expectInstalledQuarantine(_ path: String) throws {
+    let result = try SystemCommandRunner().run("/usr/bin/xattr", ["-p", "com.apple.quarantine", path])
+    #expect(result.status == 0)
+    #expect(result.stdout.hasPrefix("0181;"))
+}
+
 @Test func nativeZIPInstallUpdateAndUninstallPreserveData() async throws {
     let fixture = try CaskFixture()
     defer { fixture.clean() }
     try await fixture.preferences.setNativeCaskManagementEnabled(true)
     try await nativeCaskWork {
         let first = try fixture.install(version: "1.0")
+        try expectInstalledQuarantine(first.appPath)
         #expect(FileManager.default.fileExists(atPath: first.appPath))
         let second = try fixture.install(version: "2.0", previous: first)
+        try expectInstalledQuarantine(second.appPath)
         #expect(second.version == "2.0")
         #expect(try fixture.manager.installations()["example"] == second)
         let userData = fixture.root.appendingPathComponent("application-data")
@@ -186,6 +194,7 @@ func nativeUpdateRequestsAuthorizationForProtectedApp(denied: Bool) async throws
     try await fixture.preferences.setNativeCaskManagementEnabled(true)
     try await nativeCaskWork {
         let receipt = try fixture.install(version: "1.0", dmg: true)
+        try expectInstalledQuarantine(receipt.appPath)
         #expect(receipt.shortVersion == "1.0")
         #expect(!FileManager.default.fileExists(atPath: fixture.state.appendingPathComponent("native-cask-transaction.json").path))
     }
@@ -398,6 +407,7 @@ func directAppReplacementHandlesProtectedBundle(denyCleanup: Bool) async throws 
             }
         }
         try fixture.manager.installArchive(archive, work: work, recipe: recipe, previous: previous, direct: true, onProgress: progress)
+        try expectInstalledQuarantine(app.path)
         let info = try PropertyListSerialization.propertyList(from: Data(contentsOf: app.appendingPathComponent("Contents/Info.plist")), format: nil) as? [String: String]
         #expect(info?["CFBundleVersion"] == "2.0")
         #expect(fixture.runner.authorizationRequests == 1)

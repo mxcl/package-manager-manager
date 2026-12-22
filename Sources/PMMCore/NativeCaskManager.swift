@@ -504,7 +504,9 @@ public struct NativeCaskManager: Sendable {
         defer { if !journalWritten { try? FileManager.default.removeItem(at: staging) } }
         try Self.validateBundlePaths(source)
         try command("/usr/bin/ditto", [source.path, staged.path])
-        try command("/usr/bin/xattr", ["-w", "com.apple.quarantine", "0081;\(String(Int(Date().timeIntervalSince1970), radix: 16));PMM;", staged.path])
+        // Like a Finder copy into Applications, mark the bundle as moved (0x0100)
+        // so it launches in place. Keep download quarantine and leave approval to Gatekeeper.
+        try command("/usr/bin/xattr", ["-w", "com.apple.quarantine", "0181;\(String(Int(Date().timeIntervalSince1970), radix: 16));PMM;", staged.path])
         let identity = try inspect(staged)
         try requireClosed(identity.id)
         for id in recipe.quitBundleIdentifiers { try requireClosed(id) }
