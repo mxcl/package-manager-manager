@@ -95,7 +95,12 @@ private final class ProgressRecorder: @unchecked Sendable {
     try updater.update(package(.pipx, "pipx:cowsay", displayName: "cowsay"))
     try updater.update(package(.goInstall, "go:github.com/rakyll/hey", displayName: "hey"))
     try updater.update(package(.pkgx, "pkgx:charm.sh/gum", displayName: "gum"))
-    try updater.update(package(.npx, "npx:acorn", displayName: "Acorn"))
+    let cache = temp.appendingPathComponent(".npm/_npx/abc123")
+    try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
+    try updater.update(ManagedPackage(
+        manager: .npx, identifier: "npx:@scope/tool", installedVersion: "1.0.0",
+        latestVersion: "2.0.0", installLocation: cache.appendingPathComponent("node_modules/@scope/tool").path
+    ))
     try updater.update(package(.uv, "uv:tool:ruff", displayName: "Ruff", summary: "uv-installed tool", category: "language-runtime"))
     try updater.update(package(.uv, "uv:cpython:3.13", displayName: "uv Managed Python 3.13", latestVersion: "3.13.14", summary: "uv-managed Python", category: "language-runtime"))
 
@@ -107,10 +112,17 @@ private final class ProgressRecorder: @unchecked Sendable {
         "/fake/pipx upgrade cowsay",
         "/fake/go install github.com/rakyll/hey@latest",
         "/fake/pkgx +charm.sh/gum@2.0.0 true",
-        "/fake/npm exec --yes --package acorn@2.0.0 -- true",
+        "/fake/npm install --prefix \(cache.path) @scope/tool@2.0.0",
         "/fake/uv tool upgrade ruff --color always",
         "/fake/uv python install 3.13.14 --color always",
     ])
+    for index in [1, 7] {
+        let env = runner.options[index].environment
+        #expect(env["NODE_EXTRA_CA_CERTS"] == "/etc/ssl/cert.pem")
+        #expect(env["npm_config_progress"] == "false")
+        #expect(env["npm_config_fetch_retries"] == "1")
+    }
+    #expect(runner.options[0].environment["NODE_EXTRA_CA_CERTS"] == nil)
     #expect(runner.options.map(\.terminal) == Array(repeating: true, count: 10))
     #expect(runner.options.allSatisfy { $0.environment["PKGX_DIR"] == pkgxRoot.path })
 }

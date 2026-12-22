@@ -77,7 +77,23 @@ public struct PackageUpdater: Sendable {
         case .bun:
             try run("bun", ["update", "-g", "--latest", package.packageToken], onProgress: onProgress)
         case .npx:
-            try run("npm", ["exec", "--yes", "--package", "\(package.packageToken)@\(package.latestVersion ?? "latest")", "--", "true"], onProgress: onProgress)
+            // npm exec with a version creates a separate pinned cache. Update the
+            // scanned entry in place so plain npx invocations see the new version.
+            let root = homeDirectory.appendingPathComponent(".npm/_npx").resolvingSymlinksInPath()
+            guard let location = package.installLocation,
+                  let version = package.latestVersion else {
+                throw PackageUpdateError.failed("npm install", "Refresh the npx package list and try again.")
+            }
+            let installed = URL(fileURLWithPath: location)
+            let entry = package.packageToken.split(separator: "/").reduce(installed) { url, _ in
+                url.deletingLastPathComponent()
+            }.deletingLastPathComponent().resolvingSymlinksInPath()
+            guard entry.deletingLastPathComponent().path == root.path,
+                  entry.appendingPathComponent("node_modules/\(package.packageToken)").path == installed.resolvingSymlinksInPath().path,
+                  fileManager.fileExists(atPath: entry.path) else {
+                throw PackageUpdateError.failed("npm install", "Could not locate the npx cache for \(package.displayName). Refresh and try again.")
+            }
+            try run("npm", ["install", "--prefix", entry.path, "\(package.packageToken)@\(version)"], onProgress: onProgress)
         case .uv:
             if package.summary == "uv-managed Python", let latestVersion = package.latestVersion {
                 try run("uv", ["python", "install", latestVersion, "--color", "always"], onProgress: onProgress)
@@ -194,7 +210,24 @@ public struct PackageUpdater: Sendable {
         }
         let command = ([executableName] + arguments).joined(separator: " ")
         onProgress?(.started(command: command))
-        let options = CommandRunOptions(terminal: true, environment: effectiveEnvironment)
+        var environment = effectiveEnvironment
+        if executableName == "npm" {
+            // Some Node builds use an empty OpenSSL trust store. Supplement it
+            // with macOS roots and show registry retries in the read-only terminal.
+            let defaults = [
+                "NODE_EXTRA_CA_CERTS": "/etc/ssl/cert.pem",
+                "npm_config_progress": "false",
+                "npm_config_loglevel": "http",
+                "npm_config_fetch_retries": "1",
+                "npm_config_fetch_retry_mintimeout": "1000",
+                "npm_config_fetch_timeout": "30000",
+            ]
+            let configured = Set(environment.keys.map { $0.lowercased() })
+            for (key, value) in defaults where !configured.contains(key.lowercased()) {
+                environment[key] = value
+            }
+        }
+        let options = CommandRunOptions(terminal: true, environment: environment)
         let result = try runner.run(executable, arguments, options: options) { output in
             onProgress?(.output(output))
         }
