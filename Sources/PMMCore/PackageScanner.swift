@@ -472,7 +472,13 @@ public struct PackageScanner: @unchecked Sendable {
         let packages = cacheEntries.flatMap { entry -> [ManagedPackage] in
             let modules = entry.appendingPathComponent("node_modules", isDirectory: true)
             guard let allNames = try? fileManager.contentsOfDirectory(atPath: modules.path) else { return [] }
-            let names = npxRequestedPackageNames(in: entry) ?? allNames
+            let manifest = entry.appendingPathComponent("package.json")
+            let json = (try? Data(contentsOf: manifest)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+            // npm rewrites dependencies to ranges even for bare requests. Only _npx
+            // records whether the caller actually specified a version, range or tag.
+            let requests = (json?["_npx"] as? [String: Any])?["packages"] as? [String]
+            let names = packageLockRootDependencyNames(entry.appendingPathComponent("package-lock.json"))
+                ?? (json?["dependencies"] as? [String: Any])?.keys.sorted() ?? allNames
             return names.flatMap { packageNames(in: modules, name: $0) }.compactMap { packageURL in
                 guard let package = readPackageJSON(packageURL.appendingPathComponent("package.json")) else { return nil }
                 let name = package.name
@@ -491,7 +497,8 @@ public struct PackageScanner: @unchecked Sendable {
                     lastUpdatedAt: curation?.lastUpdatedAt,
                     pulseKind: curation?.pulseKind,
                     installLocation: packageURL.path,
-                    binaryPath: nil
+                    binaryPath: nil,
+                    npxTracksLatest: requests.map { $0.contains(name) || $0.contains(name + "@latest") } ?? true
                 )
             }
         }
@@ -549,7 +556,7 @@ public struct PackageScanner: @unchecked Sendable {
 
     public func scanNPX(database: PackageDatabase, npmRegistryClient: NPMRegistryClient) async throws -> [ManagedPackage] {
         let packages = try scanNPX(database: database)
-        let names = Set(packages.map(\.packageToken))
+        let names = Set(packages.filter { $0.npxTracksLatest == true }.map(\.packageToken))
         let resolvedVersions = npxResolvedLatestVersions(for: names)
         let metadata = await withTaskGroup(of: (String, PackageMetadata?).self, returning: [String: PackageMetadata].self) { group in
             for name in names {
@@ -1969,7 +1976,7 @@ public struct PackageScanner: @unchecked Sendable {
                     case .npx:
                         let cached = try scanNPX(database: database)
                         if mode.isFresh {
-                            let latest = npxResolvedLatestVersions(for: Set(cached.map(\.packageToken)))
+                            let latest = npxResolvedLatestVersions(for: Set(cached.filter { $0.npxTracksLatest == true }.map(\.packageToken)))
                             packages = cached.map {
                                 $0.applyingNPXSourceMetadata(nil, latestVersion: latest[$0.packageToken])
                             }
@@ -2072,7 +2079,7 @@ public struct PackageScanner: @unchecked Sendable {
 
     private func packageNames(in modules: URL, name: String) -> [URL] {
         let url = modules.appendingPathComponent(name, isDirectory: true)
-        guard name.hasPrefix("@") else { return [url] }
+        guard name.hasPrefix("@"), !name.contains("/") else { return [url] }
         let scoped = (try? fileManager.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)) ?? []
         return scoped
     }
@@ -2090,26 +2097,12 @@ public struct PackageScanner: @unchecked Sendable {
         )
     }
 
-    private func npxRequestedPackageNames(in entry: URL) -> [String]? {
-        packageLockRootDependencyNames(entry.appendingPathComponent("package-lock.json"))
-            ?? packageJSONDependencyNames(entry.appendingPathComponent("package.json"))
-    }
-
     private func packageLockRootDependencyNames(_ url: URL) -> [String]? {
         guard let data = try? Data(contentsOf: url),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
         if let packages = json["packages"] as? [String: Any],
            let root = packages[""] as? [String: Any],
            let dependencies = root["dependencies"] as? [String: Any] {
-            return dependencies.keys.sorted()
-        }
-        return nil
-    }
-
-    private func packageJSONDependencyNames(_ url: URL) -> [String]? {
-        guard let data = try? Data(contentsOf: url),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
-        if let dependencies = json["dependencies"] as? [String: Any] {
             return dependencies.keys.sorted()
         }
         return nil
@@ -2292,7 +2285,8 @@ private extension ManagedPackage {
             lastUpdatedAt: lastUpdatedAt,
             pulseKind: pulseKind,
             installLocation: installLocation,
-            binaryPath: binaryPath
+            binaryPath: binaryPath,
+            npxTracksLatest: npxTracksLatest
         )
     }
 }

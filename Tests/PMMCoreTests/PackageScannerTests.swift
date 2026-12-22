@@ -1973,3 +1973,38 @@ func npmScannerUsesActiveCLIOnlyForNpmItself(active: String) throws {
     let stale = PackageMetadata(summary: nil, category: nil, homepage: nil, version: "11.21.3")
     #expect(!npm.applying(metadata: stale).isOutdated)
 }
+
+@Test func npxScansRespectOriginalRequestsAcrossRefreshAndCatalogEnrichment() async throws {
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: home) }
+    let requests = [
+        ("node", "node@22"), ("npm", "npm@11.17.0"), ("@org/cli", "@org/cli@^2"), ("tool", "tool@next"),
+        ("@org/free", "@org/free"), ("acorn", "acorn@latest"), ("bare", "bare"), ("bare", "bare@9")
+    ]
+    for (index, pair) in requests.enumerated() {
+        let (name, request) = pair
+        let entry = home.appendingPathComponent(".npm/_npx/\(index)")
+        let module = entry.appendingPathComponent("node_modules/\(name)")
+        try FileManager.default.createDirectory(at: module, withIntermediateDirectories: true)
+        try #"{"dependencies":{"\#(name)":"^1.0.0"},"_npx":{"packages":["\#(request)"]}}"#
+            .write(to: entry.appendingPathComponent("package.json"), atomically: true, encoding: .utf8)
+        let version = request == "bare@9" ? "9.0.0" : "1.0.0"
+        try #"{"name":"\#(name)","version":"\#(version)"}"#
+            .write(to: module.appendingPathComponent("package.json"), atomically: true, encoding: .utf8)
+    }
+    let runner = RecordingRunner(responses: [:])
+    let scanner = PackageScanner(runner: runner, homeDirectory: home, toolPaths: ["npm": "/fake/npm"])
+    for mode in [PackageScanMode.local, .fresh, .freshIgnoringCache] {
+        for await result in scanner.results(for: [.npx], database: PackageDatabase(), mode: mode) {
+            #expect(result.packages.count == 7)
+            let catalog = PackageMetadata(summary: nil, category: nil, homepage: nil, version: "10.0.0")
+            let enriched = result.packages.map { $0.applying(metadata: catalog) }
+            let saved = try JSONDecoder().decode([ManagedPackage].self, from: JSONEncoder().encode(enriched))
+            #expect(Set(saved.filter(\.isOutdated).map(\.packageToken)) == ["@org/free", "acorn", "bare"])
+            #expect(saved.first { $0.packageToken == "bare" }?.installedVersion == "1.0.0")
+            #expect(saved.first { $0.packageToken == "node" }?.latestVersion == nil)
+        }
+    }
+    #expect(runner.calls.count == 2)
+    #expect(runner.calls.allSatisfy { $0.command.hasSuffix(" @org/free@latest acorn@latest bare@latest") })
+}

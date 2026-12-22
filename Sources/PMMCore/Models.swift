@@ -152,6 +152,21 @@ public func packageVersionDisplayText(_ version: String) -> String {
     String(version.prefix { $0 != "," })
 }
 
+private extension PackageManagerKind {
+    func isPrerelease(_ version: String) -> Bool {
+        // Ignore build metadata. Only SemVer sources treat arbitrary hyphen suffixes
+        // as prereleases (e.g. Debian's 1.2.3-1 is a stable package revision).
+        let release = version.prefix { $0 != "+" }
+        switch self {
+        case .npm, .npx, .pnpm, .bun, .cargoInstall:
+            return release.contains("-")
+        default:
+            return release.range(of: #"(?i)[0-9][. ~_-]?(alpha|beta|rc|preview|pre|dev|nightly|canary|snapshot|[ab](?=[0-9]))(?=$|[0-9. _-])"#,
+                                 options: .regularExpression) != nil
+        }
+    }
+}
+
 public struct ManagedPackage: Codable, Equatable, Identifiable, Sendable {
     public var id: String { "\(identifier):\(installLocation ?? "")" }
 
@@ -180,6 +195,8 @@ public struct ManagedPackage: Codable, Equatable, Identifiable, Sendable {
     public let updateDownloadURL: String?
     public let versionCheckedAt: Date?
     public let nativeCaskInstallation: NativeCaskInstallation?
+    /// nil for other managers and snapshots predating npx request tracking.
+    public let npxTracksLatest: Bool?
 
     public var appStoreID: String? {
         guard manager == .macApp, appProvenance == .appStore,
@@ -285,7 +302,8 @@ public struct ManagedPackage: Codable, Equatable, Identifiable, Sendable {
         advisoryURL: String? = nil,
         updateDownloadURL: String? = nil,
         versionCheckedAt: Date? = nil,
-        nativeCaskInstallation: NativeCaskInstallation? = nil
+        nativeCaskInstallation: NativeCaskInstallation? = nil,
+        npxTracksLatest: Bool? = true
     ) {
         self.manager = manager
         self.identifier = identifier
@@ -294,7 +312,15 @@ public struct ManagedPackage: Codable, Equatable, Identifiable, Sendable {
                                                       installedVersion: installedVersion, summary: summary)
         self.installedVersion = installedVersion
         self.installedVersions = Self.normalizedVersions(installedVersions, including: installedVersion)
-        self.latestVersion = latestVersion
+        self.npxTracksLatest = manager == .npx ? npxTracksLatest : nil
+        if manager == .npx && npxTracksLatest != true {
+            self.latestVersion = nil
+        } else if let installedVersion, let latestVersion,
+                  manager.isPrerelease(latestVersion), !manager.isPrerelease(installedVersion) {
+            self.latestVersion = nil
+        } else {
+            self.latestVersion = latestVersion
+        }
         self.summary = Self.normalizedSummary(summary, manager: manager, identifier: identifier)
         self.category = category
         self.homepage = homepage
@@ -351,7 +377,8 @@ public struct ManagedPackage: Codable, Equatable, Identifiable, Sendable {
             advisoryURL: try container.decodeIfPresent(String.self, forKey: .advisoryURL),
             updateDownloadURL: try container.decodeIfPresent(String.self, forKey: .updateDownloadURL),
             versionCheckedAt: try container.decodeIfPresent(Date.self, forKey: .versionCheckedAt),
-            nativeCaskInstallation: try container.decodeIfPresent(NativeCaskInstallation.self, forKey: .nativeCaskInstallation)
+            nativeCaskInstallation: try container.decodeIfPresent(NativeCaskInstallation.self, forKey: .nativeCaskInstallation),
+            npxTracksLatest: try container.decodeIfPresent(Bool.self, forKey: .npxTracksLatest)
         )
     }
 
@@ -385,6 +412,7 @@ public struct ManagedPackage: Codable, Equatable, Identifiable, Sendable {
         try container.encodeIfPresent(updateDownloadURL, forKey: .updateDownloadURL)
         try container.encodeIfPresent(versionCheckedAt, forKey: .versionCheckedAt)
         try container.encodeIfPresent(nativeCaskInstallation, forKey: .nativeCaskInstallation)
+        try container.encodeIfPresent(npxTracksLatest, forKey: .npxTracksLatest)
     }
 
     public var isOutdated: Bool {
@@ -434,13 +462,17 @@ public struct ManagedPackage: Codable, Equatable, Identifiable, Sendable {
             advisoryURL: advisoryURL,
             updateDownloadURL: updateDownloadURL,
             versionCheckedAt: versionCheckedAt,
-            nativeCaskInstallation: nativeCaskInstallation
+            nativeCaskInstallation: nativeCaskInstallation,
+            npxTracksLatest: npxTracksLatest
         )
     }
 
     public static func consolidatingInstalledVersions(in packages: [ManagedPackage]) -> [ManagedPackage] {
         Dictionary(grouping: packages, by: \.identifier).values.compactMap { group in
-            guard let newest = group.max(by: { ($0.installedVersion ?? "").localizedStandardCompare($1.installedVersion ?? "") == .orderedAscending }) else { return nil }
+            // A separate pinned invocation must not take over a floating cache entry.
+            let floating = group.filter { $0.npxTracksLatest == true }
+            let candidates = floating.isEmpty ? group : floating
+            guard let newest = candidates.max(by: { ($0.installedVersion ?? "").localizedStandardCompare($1.installedVersion ?? "") == .orderedAscending }) else { return nil }
             return ManagedPackage(
                 manager: newest.manager,
                 identifier: newest.identifier,
@@ -466,7 +498,8 @@ public struct ManagedPackage: Codable, Equatable, Identifiable, Sendable {
                 advisoryURL: newest.advisoryURL,
                 updateDownloadURL: newest.updateDownloadURL,
                 versionCheckedAt: newest.versionCheckedAt,
-                nativeCaskInstallation: newest.nativeCaskInstallation
+                nativeCaskInstallation: newest.nativeCaskInstallation,
+                npxTracksLatest: newest.npxTracksLatest
             )
         }
         .sorted {
@@ -537,6 +570,7 @@ public struct ManagedPackage: Codable, Equatable, Identifiable, Sendable {
         case updateDownloadURL
         case versionCheckedAt
         case nativeCaskInstallation
+        case npxTracksLatest
     }
 }
 

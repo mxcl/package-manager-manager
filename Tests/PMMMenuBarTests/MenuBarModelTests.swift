@@ -538,3 +538,12 @@ func nativeUpdatePublishesCommittedReceiptImmediately(alreadyManaged: Bool) thro
         generatedAt: Date(), errors: [], preservingOnFailure: true)
     #expect(snapshot.inventory?.outdatedPackages == [other, newer])
 }
+
+@Test func legacyNpxOffersWaitForRequestAwareScan() throws {
+    let data = Data(#"{"manager":"npx","identifier":"npx:npm","installedVersion":"11.17.0","latestVersion":"12.2.3"}"#.utf8)
+    let npm = try JSONDecoder().decode(ManagedPackage.self, from: data)
+    let snapshot = PackageHostSnapshot(inventory: PackageInventory(packages: [npm]), catalogPackages: [npm])
+    #expect(menuBarShouldRefreshOnLaunch(snapshot: snapshot))
+    #expect(menuBarCommandUpdateAllPackages(snapshot: snapshot).isEmpty)
+    #expect(menuBarCommandPackage(id: npm.id, kind: .update, snapshot: snapshot) == nil)
+}

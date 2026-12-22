@@ -94,3 +94,20 @@ import Testing
     #expect(packageVersionDisplayText("1.2.3-beta+build.4") == "1.2.3-beta+build.4")
     #expect(packageVersionDisplayText("") == "")
 }
+
+@Test(arguments: ["27.0.0-alpha.0.4.0", "27.0.0-beta.1", "27.0.0-rc.2", "27.0.0-next", "27.0.0-1"])
+func stableNpxDoesNotFollowPrereleaseLatest(version: String) throws {
+    let stable = ManagedPackage(manager: .npx, name: "node", installedVersion: "26.15.1", latestVersion: version)
+    #expect(stable.latestVersion == nil)
+    #expect(!stable.isOutdated)
+    #expect(!PackageUpdater.supports(stable))
+    let prerelease = ManagedPackage(manager: .npx, name: "node", installedVersion: "27.0.0-alpha.0", latestVersion: version)
+    #expect(prerelease.isOutdated)
+}
+
+@Test func stableVersionsDistinguishPreviewsFromRevisionsAndBuilds() {
+    #expect(!ManagedPackage(manager: .npm, name: "cli", installedVersion: "1.0.0+build-1", latestVersion: "2.0.0-canary").isOutdated)
+    #expect(ManagedPackage(manager: .npm, name: "cli", installedVersion: "1.0.0", latestVersion: "2.0.0+build-1").isOutdated)
+    #expect(ManagedPackage(manager: .apt, name: "cli", installedVersion: "1.0.0-1", latestVersion: "1.0.0-2").isOutdated)
+    #expect(!ManagedPackage(manager: .homebrew, name: "cli", installedVersion: "1.0", latestVersion: "2.0-rc1").isOutdated)
+}
