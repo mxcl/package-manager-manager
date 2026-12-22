@@ -205,21 +205,21 @@ private func browserFixture(_ packages: [ManagedPackage]) -> MainWindowModel {
     let document = try #require(dossier.documentView)
     let windowTop = controller.view.convert(controller.view.bounds, to: nil).maxY
     #expect(document.convert(document.bounds, to: nil).maxY == windowTop)
-    let backdrop = try #require(descendant(in: separator.splitView.arrangedSubviews[1]) { (view: NSVisualEffectView) in
-        view.material == .titlebar
-    })
-    #expect(backdrop.isHidden)
     let background = try #require(web.underPageBackgroundColor?.usingColorSpace(.sRGB))
     #expect(background.brightnessComponent < 0.5)
 
+    let split = try #require(controller.children.first as? NSSplitViewController)
+    let edge = try #require(split.splitViewItems[1].topAlignedAccessoryViewControllers.first)
+    #expect(edge.view.bounds.height > 0)
+    #expect(edge.view.convert(edge.view.bounds, to: nil).maxX <= dossier.convert(dossier.bounds, to: nil).minX)
+    if #available(macOS 26.1, *) {
+        #expect(edge.preferredScrollEdgeEffectStyle == .hard)
+    }
     scroll.contentView.scroll(to: NSPoint(x: 0, y: 200))
     #expect(window.titlebarAppearsTransparent)
-    #expect(!backdrop.isHidden)
-    #expect(backdrop.convert(backdrop.bounds, to: nil).maxX <= dossier.convert(dossier.bounds, to: nil).minX)
     #expect(document.convert(document.bounds, to: nil).maxY == windowTop)
     scroll.contentView.scroll(to: NSPoint(x: 0, y: -scroll.contentInsets.top))
     #expect(window.titlebarAppearsTransparent)
-    #expect(backdrop.isHidden)
     let buttons = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap(window.standardWindowButton)
     let buttonFrames = buttons.map { $0.convert($0.bounds, to: nil) }
     model.selectSection(.home)

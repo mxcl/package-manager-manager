@@ -55,6 +55,14 @@ final class MainWindowController: NSViewController, NSToolbarDelegate {
             packageListItem.minimumThickness = 252
             packageListItem.maximumThickness = 252
             packageListItem.isCollapsed = model.showsDashboard
+            // AppKit draws the toolbar scroll edge only in this column. A zero-height
+            // accessory disables the effect, so reserve one point below the title.
+            let edge = NSSplitViewItemAccessoryViewController()
+            edge.automaticallyAppliesContentInsets = false
+            edge.view = NSView()
+            edge.view.heightAnchor.constraint(equalToConstant: 1).isActive = true
+            if #available(macOS 26.1, *) { edge.preferredScrollEdgeEffectStyle = .hard }
+            packageListItem.addTopAlignedAccessoryViewController(edge)
             split.addSplitViewItem(packageListItem)
             let detail = NSSplitViewItem(viewController: hosting)
             detail.titlebarSeparatorStyle = .none
@@ -308,7 +316,7 @@ struct MainWindowRootView: View {
                     } else {
                         HStack(spacing: 0) {
                             MainWindowDossierView(model: model).frame(width: 252)
-                            Divider()
+                            Divider().ignoresSafeArea(.container, edges: .top)
                             MainWindowLinksView(model: model).frame(minWidth: 350, maxWidth: .infinity)
                         }
                     }
