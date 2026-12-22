@@ -557,11 +557,13 @@ struct MainWindowDossierView: View {
                         }
                     }
                     .padding(.horizontal, 20)
+                    .padding(.top, 28)
                     .padding(.bottom, 32)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }
+        .ignoresSafeArea(.container, edges: .top)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background((colorScheme == .dark ? Color.black.opacity(0.08) : Color.white.opacity(0.1)))
         .task(id: "\(model.selectedPackage?.id ?? ""):\(model.nativeCaskManagementEnabled):\(model.nativeRecipeRefreshID)") {

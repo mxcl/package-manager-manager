@@ -8,10 +8,7 @@ final class PackageListController: NSViewController, NSTableViewDataSource, NSTa
     private let model: MainWindowModel
     let table = NSTableView()
     private let scroll = NSScrollView()
-    var onToolbarUnderlapChanged: (() -> Void)?
-    var hasToolbarUnderlap: Bool {
-        scroll.contentView.bounds.minY + scroll.contentInsets.top > 0.5 && setup?.isHidden != false
-    }
+    private let toolbarBackdrop = NSVisualEffectView()
     let loadingItem = NSToolbarItem(itemIdentifier: .init("package-list-loading"))
     let optionsItem = NSMenuToolbarItem(itemIdentifier: .init("package-list-options"))
     private var safeStackTop: NSLayoutConstraint!
@@ -67,11 +64,19 @@ final class PackageListController: NSViewController, NSTableViewDataSource, NSTa
         stack.alignment = .leading
         stack.spacing = 0
         view.addSubview(stack)
+        toolbarBackdrop.material = .titlebar
+        toolbarBackdrop.blendingMode = .withinWindow
+        toolbarBackdrop.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(toolbarBackdrop)
         stack.translatesAutoresizingMaskIntoConstraints = false
         let stackTop = stack.topAnchor.constraint(equalTo: view.topAnchor)
         stackTop.priority = .defaultHigh
         safeStackTop = stack.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor)
         NSLayoutConstraint.activate([
+            toolbarBackdrop.topAnchor.constraint(equalTo: view.topAnchor),
+            toolbarBackdrop.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            toolbarBackdrop.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            toolbarBackdrop.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             stackTop,
             stack.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -107,7 +112,9 @@ final class PackageListController: NSViewController, NSTableViewDataSource, NSTa
         refresh()
     }
 
-    @objc private func scrollBoundsChanged() { onToolbarUnderlapChanged?() }
+    @objc private func scrollBoundsChanged() {
+        toolbarBackdrop.isHidden = setup?.isHidden == false || scroll.contentView.bounds.minY + scroll.contentInsets.top <= 0.5
+    }
 
     private func scheduleRefresh() {
         guard !refreshScheduled else { return }
@@ -133,6 +140,7 @@ final class PackageListController: NSViewController, NSTableViewDataSource, NSTa
         setup.isHidden = !hasSetup
         // Let rows scroll under the toolbar. Keep setup controls below it.
         safeStackTop.isActive = hasSetup
+        scrollBoundsChanged()
         emptyState.isHidden = !next.isEmpty || hasSetup
         message.stringValue = loading ? "Loading packages…" : (model.displayedPackagesError ?? "No packages")
         retry.isHidden = model.displayedPackagesError == nil || model.selectedRemoteHostID == nil

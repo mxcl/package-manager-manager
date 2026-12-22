@@ -203,14 +203,23 @@ private func browserFixture(_ packages: [ManagedPackage]) -> MainWindowModel {
         !view.isDescendant(of: web)
     })
     let document = try #require(dossier.documentView)
-    #expect(document.convert(document.bounds, to: nil).maxY <= window.contentLayoutRect.maxY + 1)
+    let windowTop = controller.view.convert(controller.view.bounds, to: nil).maxY
+    #expect(document.convert(document.bounds, to: nil).maxY == windowTop)
+    let backdrop = try #require(descendant(in: separator.splitView.arrangedSubviews[1]) { (view: NSVisualEffectView) in
+        view.material == .titlebar
+    })
+    #expect(backdrop.isHidden)
     let background = try #require(web.underPageBackgroundColor?.usingColorSpace(.sRGB))
     #expect(background.brightnessComponent < 0.5)
 
     scroll.contentView.scroll(to: NSPoint(x: 0, y: 200))
-    #expect(!window.titlebarAppearsTransparent)
+    #expect(window.titlebarAppearsTransparent)
+    #expect(!backdrop.isHidden)
+    #expect(backdrop.convert(backdrop.bounds, to: nil).maxX <= dossier.convert(dossier.bounds, to: nil).minX)
+    #expect(document.convert(document.bounds, to: nil).maxY == windowTop)
     scroll.contentView.scroll(to: NSPoint(x: 0, y: -scroll.contentInsets.top))
     #expect(window.titlebarAppearsTransparent)
+    #expect(backdrop.isHidden)
     let buttons = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap(window.standardWindowButton)
     let buttonFrames = buttons.map { $0.convert($0.bounds, to: nil) }
     model.selectSection(.home)

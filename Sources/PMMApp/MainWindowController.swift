@@ -51,7 +51,6 @@ final class MainWindowController: NSViewController, NSToolbarDelegate {
             sidebarItem.addTopAlignedAccessoryViewController(sidebar.searchAccessory)
             split.addSplitViewItem(sidebarItem)
             packageList = PackageListController(model: model)
-            packageList.onToolbarUnderlapChanged = { [weak self] in self?.updateToolbarBackground() }
             packageListItem = NSSplitViewItem(contentListWithViewController: packageList)
             packageListItem.minimumThickness = 252
             packageListItem.maximumThickness = 252
@@ -122,18 +121,11 @@ final class MainWindowController: NSViewController, NSToolbarDelegate {
         guard let package = model.selectedPackage else { return nil }
         return mainWindowSelectedBrowserLink(in: mainWindowBrowserLinks(for: package), selectedTab: model.selectedLinkTab)
     }
-    private func updateToolbarBackground() {
-        guard isViewLoaded, let window = view.window else { return }
-        let transparent = model.showsDashboard || !packageList.hasToolbarUnderlap
-        if window.titlebarAppearsTransparent != transparent {
-            window.titlebarAppearsTransparent = transparent
-        }
-    }
-
     private func refreshToolbar() {
         guard usesNativeBrowser, let toolbar = nativeToolbar else { return }
         if let window = view.window {
-            updateToolbarBackground()
+            // A window-wide backdrop would blur the package heading in the adjacent column.
+            window.titlebarAppearsTransparent = true
             window.titlebarSeparatorStyle = model.showsDashboard ? .none : .automatic
             window.title = model.showsDashboard ? "Package Manager Manager" : model.displayedSectionTitle
             window.titleVisibility = model.showsDashboard ? .hidden : .visible
