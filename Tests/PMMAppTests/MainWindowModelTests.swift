@@ -205,7 +205,7 @@ private func attributeRunCount(in string: NSAttributedString) -> Int {
         )
     ))
 
-    let model = MainWindowModel(userDefaults: UserDefaults(suiteName: UUID().uuidString)!, store: store)
+    let model = MainWindowModel(userDefaults: UserDefaults(suiteName: UUID().uuidString)!, store: store, usesPackageHostNotifications: false)
 
     await model.waitForHostSync()
 
@@ -1468,7 +1468,8 @@ func selectingOneOutdatedRustupPackageEnablesUpdateSelected(identifier: String) 
 
     let model = MainWindowModel(
         userDefaults: UserDefaults(suiteName: UUID().uuidString)!,
-        store: store
+        store: store,
+        usesPackageHostNotifications: false
     )
 
     await model.waitForHostSync()
@@ -1497,7 +1498,8 @@ func selectingOneOutdatedRustupPackageEnablesUpdateSelected(identifier: String) 
     let model = MainWindowModel(
         userDefaults: UserDefaults(suiteName: UUID().uuidString)!,
         store: PackageHostStore(directory: root),
-        bundledCatalog: [package]
+        bundledCatalog: [package],
+        usesPackageHostNotifications: false
     )
 
     await model.waitForHostSync()
@@ -2330,11 +2332,15 @@ private func waitForModel(_ predicate: @MainActor () -> Bool) async {
 
 @MainActor
 private func waitForRemoteModel(_ predicate: @MainActor () -> Bool) async {
-    for _ in 0..<1_000 {
-        if predicate() { return }
-        await Task.yield()
+    // A yield count can expire before a background inventory task gets scheduled.
+    let deadline = ContinuousClock.now + .seconds(5)
+    while !predicate() {
+        guard ContinuousClock.now < deadline else {
+            Issue.record("Timed out waiting for remote model state")
+            return
+        }
+        try? await Task.sleep(for: .milliseconds(5))
     }
-    Issue.record("Timed out waiting for remote model state")
 }
 
 private final class MainWindowRemoteRunner: CommandRunning, @unchecked Sendable {
