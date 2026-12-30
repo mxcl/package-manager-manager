@@ -2,8 +2,8 @@
 # --- irnbru
 # policies:
 #   gh: write
-#   git-ssh: write
-#   gpg-signing: local-write
+#   git-ssh: push
+#   gpg: sign
 # secrets:
 #   - keyring/apple-notarization/mxcl@me.com
 # ---
